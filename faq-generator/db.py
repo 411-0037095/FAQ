@@ -3,6 +3,7 @@
 import sqlite3
 import json
 import logging
+import re
 from pathlib import Path
 from datetime import datetime
 from typing import Optional
@@ -65,16 +66,85 @@ def init_db() -> None:
                 created_at  TEXT NOT NULL
             );
         """)
+        _migrate_transcripts(conn)
     logger.info("Database initialized at %s", DB_PATH)
+
+
+def _migrate_transcripts(conn: sqlite3.Connection) -> None:
+    """Add labeled_at / analyzed_at columns to existing transcripts table and backfill."""
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(transcripts)").fetchall()}
+    added_labeled = "labeled_at" not in cols
+    added_analyzed = "analyzed_at" not in cols
+    if added_labeled:
+        conn.execute("ALTER TABLE transcripts ADD COLUMN labeled_at TEXT")
+        # Existing TXT was auto-labeled on ingest; CSV/Excel never need labeling.
+        # Backfilling all rows is safe since the UI hides this for non-TXT extensions.
+        conn.execute("UPDATE transcripts SET labeled_at = created_at WHERE labeled_at IS NULL")
+    if added_analyzed:
+        conn.execute("ALTER TABLE transcripts ADD COLUMN analyzed_at TEXT")
+        # Mark any transcript referenced by an existing FAQ as analyzed.
+        try:
+            rows = conn.execute("SELECT source_ids FROM faqs").fetchall()
+            analyzed_ids: set[str] = set()
+            for row in rows:
+                ids = json.loads(row["source_ids"])
+                for sid in ids:
+                    analyzed_ids.add(sid)
+                    base = re.sub(r"_\d{1,4}$", "", sid)
+                    analyzed_ids.add(base)
+            if analyzed_ids:
+                now = datetime.now().isoformat()
+                placeholders = ",".join("?" * len(analyzed_ids))
+                conn.execute(
+                    f"UPDATE transcripts SET analyzed_at=? WHERE id IN ({placeholders})",
+                    (now, *list(analyzed_ids)),
+                )
+        except Exception as exc:
+            logger.warning("Failed to backfill analyzed_at: %s", exc)
 
 
 # ── transcripts ────────────────────────────────────────────────────────────────
 
-def save_transcript(transcript_id: str, source_file: str, content: str) -> None:
+def save_transcript(
+    transcript_id: str,
+    source_file: str,
+    content: str,
+    labeled: bool = False,
+) -> None:
+    """Insert or replace a transcript. `labeled=True` marks it as already speaker-labeled."""
+    now = datetime.now().isoformat()
+    labeled_at = now if labeled else None
     with get_connection() as conn:
         conn.execute(
-            "INSERT OR REPLACE INTO transcripts (id, source_file, content, created_at) VALUES (?,?,?,?)",
-            (transcript_id, source_file, content, datetime.now().isoformat()),
+            """INSERT OR REPLACE INTO transcripts
+               (id, source_file, content, created_at, labeled_at, analyzed_at)
+               VALUES (?,?,?,?,?,NULL)""",
+            (transcript_id, source_file, content, now, labeled_at),
+        )
+
+
+def update_transcript_content(transcript_id: str, content: str, mark_labeled: bool = False) -> None:
+    """Replace content for an existing transcript. Optionally stamp labeled_at."""
+    with get_connection() as conn:
+        if mark_labeled:
+            conn.execute(
+                "UPDATE transcripts SET content=?, labeled_at=? WHERE id=?",
+                (content, datetime.now().isoformat(), transcript_id),
+            )
+        else:
+            conn.execute("UPDATE transcripts SET content=? WHERE id=?", (content, transcript_id))
+
+
+def mark_transcripts_analyzed(transcript_ids: list[str]) -> None:
+    """Stamp analyzed_at for the given transcript IDs."""
+    if not transcript_ids:
+        return
+    now = datetime.now().isoformat()
+    placeholders = ",".join("?" * len(transcript_ids))
+    with get_connection() as conn:
+        conn.execute(
+            f"UPDATE transcripts SET analyzed_at=? WHERE id IN ({placeholders})",
+            (now, *transcript_ids),
         )
 
 

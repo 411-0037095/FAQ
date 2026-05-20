@@ -17,6 +17,8 @@ export type Transcript = {
   content: string;
   created_at: string;
   faq_count: number;
+  labeled_at: string | null;
+  analyzed_at: string | null;
 };
 
 export type SourceFile = {
@@ -79,8 +81,6 @@ export const previewFile = (file: File) => {
 
 export type IngestTxtResult = {
   id: string;
-  conversation_count: number;
-  chunks_processed: number;
 };
 
 export const uploadTxt = (file: File) => {
@@ -88,6 +88,17 @@ export const uploadTxt = (file: File) => {
   fd.append("file", file);
   return req<IngestTxtResult>("/api/ingest-file", { method: "POST", body: fd });
 };
+
+export type LabelSpeakersResult = {
+  id: string;
+  conversation_count: number;
+  chunks_processed: number;
+};
+
+export const labelSpeakers = (transcriptId: string) =>
+  req<LabelSpeakersResult>(`/api/transcripts/${transcriptId}/label-speakers`, {
+    method: "POST",
+  });
 
 export const uploadExcel = (
   file: File,
@@ -111,8 +122,12 @@ export const deleteTranscript = (id: string) =>
 
 // ── Analysis ─────────────────────────────────────────────────────────────────
 
-export const analyze = () =>
-  req<{ faqs: number; answers: number }>("/api/analyze", { method: "POST" });
+export const analyze = (transcriptIds: string[]) =>
+  req<{ faqs: number; answers: number }>("/api/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript_ids: transcriptIds }),
+  });
 
 // ── FAQs ─────────────────────────────────────────────────────────────────────
 

@@ -123,31 +123,21 @@ def delete_transcript(tid: str):
     return {"ok": True, "deleted_faqs": deleted_faqs}
 
 # ── API: ingest ────────────────────────────────────────────────────────────────
-async def _label_and_save(filename: str, raw_text: str) -> dict:
-    """raw text → 話者識別 → DB 保存。HTTPException を投げる。"""
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        raise HTTPException(400, "ANTHROPIC_API_KEY が設定されていません。.env を確認してください。")
+def _save_raw_transcript(filename: str, raw_text: str) -> dict:
+    """Save raw (PII-masked) transcript without running speaker identification."""
     masked = mask_pii(raw_text)
-    try:
-        labeled, conversation_count, chunks_processed = await speaker_attribution.label_speakers(masked)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
-    except RuntimeError as exc:
-        raise HTTPException(502, f"話者識別に失敗しました: {exc}")
-    tid = make_transcript_id(filename, labeled)
+    if not masked.strip():
+        raise HTTPException(400, "ファイルが空、または有効な文字が含まれていません")
+    tid = make_transcript_id(filename, masked)
     out = Path(__file__).parent / "data" / "transcripts" / f"{tid}.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(labeled, encoding="utf-8")
-    db.save_transcript(tid, filename, labeled)
-    return {
-        "id": tid,
-        "conversation_count": conversation_count,
-        "chunks_processed": chunks_processed,
-    }
+    out.write_text(masked, encoding="utf-8")
+    db.save_transcript(tid, filename, masked, labeled=False)
+    return {"id": tid}
 
 @app.post("/api/ingest-text")
 async def ingest_text(req: IngestTextReq):
-    return await _label_and_save(req.filename, req.content)
+    return _save_raw_transcript(req.filename, req.content)
 
 @app.post("/api/ingest-file")
 async def ingest_file(file: UploadFile = File(...)):
@@ -159,7 +149,32 @@ async def ingest_file(file: UploadFile = File(...)):
             break
         except Exception:
             content = raw.decode("utf-8", errors="replace")
-    return await _label_and_save(file.filename, content)
+    return _save_raw_transcript(file.filename, content)
+
+@app.post("/api/transcripts/{tid}/label-speakers")
+async def label_speakers(tid: str):
+    """Run speaker identification on a previously-uploaded transcript."""
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        raise HTTPException(400, "ANTHROPIC_API_KEY が設定されていません。.env を確認してください。")
+    t = db.get_transcript(tid)
+    if not t:
+        raise HTTPException(404, "対象のファイルが見つかりません")
+    try:
+        labeled, conversation_count, chunks_processed = await speaker_attribution.label_speakers(t["content"])
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(502, f"話者識別に失敗しました: {exc}")
+    # Persist labeled content back to DB and file
+    out = Path(__file__).parent / "data" / "transcripts" / f"{tid}.txt"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(labeled, encoding="utf-8")
+    db.update_transcript_content(tid, labeled, mark_labeled=True)
+    return {
+        "id": tid,
+        "conversation_count": conversation_count,
+        "chunks_processed": chunks_processed,
+    }
 
 def _read_df(raw: bytes, fname: str):
     import pandas as pd
@@ -215,21 +230,43 @@ async def ingest_excel(
     out = Path(__file__).parent / "data" / "transcripts" / f"{tid}.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(content, encoding="utf-8")
-    db.save_transcript(tid, file.filename, content)
+    # CSV/Excel are already structured (Q/A by column) — no speaker identification needed.
+    db.save_transcript(tid, file.filename, content, labeled=True)
     return {"id": tid, "rows": len(rows)}
 
 _analyze_lock = asyncio.Lock()
 
+
+class AnalyzeReq(BaseModel):
+    transcript_ids: list[str]
+    limit: int = 50
+
+
 @app.post("/api/analyze")
-async def run_analyze(limit: int = 50):
+async def run_analyze(req: AnalyzeReq):
     if not os.getenv("ANTHROPIC_API_KEY"):
         raise HTTPException(400, "ANTHROPIC_API_KEY が設定されていません。.env を確認してください。")
+    if not req.transcript_ids:
+        raise HTTPException(400, "抽出対象のファイルを 1 件以上選択してください")
+    # Validate all IDs exist and are labeled (TXT must be speaker-identified before extraction)
+    found = []
+    for tid in req.transcript_ids:
+        t = db.get_transcript(tid)
+        if not t:
+            raise HTTPException(404, f"指定されたファイルが見つかりません: {tid}")
+        if not t.get("labeled_at"):
+            raise HTTPException(
+                400,
+                f"話者識別が未実行のファイルが含まれています: {t['source_file']}",
+            )
+        found.append(t)
     if _analyze_lock.locked():
         raise HTTPException(409, "別の分析処理が実行中です。完了をお待ちください。")
     async with _analyze_lock:
         import analyzer, answer_gen
-        faqs = await analyzer.extract_faqs(limit=limit)
+        faqs = await analyzer.extract_faqs(transcript_ids=req.transcript_ids, limit=req.limit)
         answers = await answer_gen.generate_all_answers()
+        db.mark_transcripts_analyzed(req.transcript_ids)
         return {"faqs": len(faqs), "answers": len(answers)}
 
 # ── API: FAQs ──────────────────────────────────────────────────────────────────
@@ -1492,4 +1529,4 @@ loadAll();
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("web_app:app", host="127.0.0.1", port=8000, reload=False)
+    uvicorn.run("web_app:app", host="127.0.0.1", port=8000, reload=True)

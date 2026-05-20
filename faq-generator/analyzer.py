@@ -78,11 +78,23 @@ def _parse_faq_json(raw: str) -> list[dict]:
         return []
 
 
-async def extract_faqs(limit: int = 50) -> list[dict]:
-    """Load transcripts from DB, call Claude, and persist extracted FAQs."""
-    transcripts = db.get_all_transcripts()
+async def extract_faqs(
+    transcript_ids: list[str] | None = None,
+    limit: int = 50,
+) -> list[dict]:
+    """Load transcripts from DB, call Claude, and persist extracted FAQs.
+
+    If transcript_ids is provided, only those transcripts are used. Otherwise,
+    all transcripts in the DB are used.
+    """
+    all_transcripts = db.get_all_transcripts()
+    if transcript_ids:
+        selected = set(transcript_ids)
+        transcripts = [t for t in all_transcripts if t["id"] in selected]
+    else:
+        transcripts = all_transcripts
     if not transcripts:
-        logger.warning("No transcripts found in database.")
+        logger.warning("No transcripts found for extraction.")
         return []
 
     # Build combined log text with source IDs
