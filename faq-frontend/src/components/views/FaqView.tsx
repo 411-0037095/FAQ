@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import {
   Search, Trash2, CheckCircle2, ChevronLeft, MessageSquare, ChevronRight,
-  Check, Minus, FileText, FolderOpen, Filter,
+  Check, Minus, FileText, FolderOpen, Filter, Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,7 @@ import {
   type Faq, type Answer, type SourceBlock,
   getAnswer, editDraft, approveFaq, setFinalAnswer, getSources, deleteFaq, bulkDeleteFaqs, bulkApproveFaqs,
 } from "@/lib/api";
+import { ExportDialog } from "@/components/ExportDialog";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -126,7 +127,7 @@ function SelectBox({
 type StatusFilter = "all" | "pending" | "approved";
 
 function OverviewPanel({
-  faqs, filterFileId, onFilterFileChange, selected, onSelect, onSelectAll, onDelete, onBulkApprove, onOpen,
+  faqs, filterFileId, onFilterFileChange, selected, onSelect, onSelectAll, onDelete, onBulkApprove, onOpen, onExport,
 }: {
   faqs: Faq[];
   filterFileId: string | null;
@@ -137,6 +138,7 @@ function OverviewPanel({
   onDelete: (ids: string[]) => void;
   onBulkApprove: (ids: string[]) => void;
   onOpen: (faq: Faq) => void;
+  onExport: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -338,6 +340,16 @@ function OverviewPanel({
                 </Button>
               </>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onExport}
+              disabled={faqs.length === 0}
+              title="FAQ をファイルにエクスポート"
+            >
+              <Download className="h-3 w-3" />
+              エクスポート
+            </Button>
           </div>
         </div>
 
@@ -684,6 +696,7 @@ export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
   const [active, setActive] = useState<Faq | null>(null);
   const [filterFileId, setFilterFileId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [exportOpen, setExportOpen] = useState(false);
 
   const handleSelect = (id: string, checked: boolean) => {
     setSelected((prev) => {
@@ -736,19 +749,28 @@ export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
   }
 
   return (
-    <OverviewPanel
-      faqs={faqs}
-      filterFileId={filterFileId}
-      onFilterFileChange={(id) => {
-        setFilterFileId(id);
-        setSelected(new Set());
-      }}
-      selected={selected}
-      onSelect={handleSelect}
-      onSelectAll={handleSelectAll}
-      onDelete={handleDelete}
-      onBulkApprove={handleBulkApprove}
-      onOpen={setActive}
-    />
+    <>
+      <OverviewPanel
+        faqs={faqs}
+        filterFileId={filterFileId}
+        onFilterFileChange={(id) => {
+          setFilterFileId(id);
+          setSelected(new Set());
+        }}
+        selected={selected}
+        onSelect={handleSelect}
+        onSelectAll={handleSelectAll}
+        onDelete={handleDelete}
+        onBulkApprove={handleBulkApprove}
+        onOpen={setActive}
+        onExport={() => setExportOpen(true)}
+      />
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        faqs={faqs}
+        showToast={showToast}
+      />
+    </>
   );
 }

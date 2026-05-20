@@ -11,6 +11,19 @@ from typing import Optional
 DB_PATH = Path(__file__).parent / "faq_generator.db"
 logger = logging.getLogger(__name__)
 
+# Claude が source_ids として返す合成 ID の末尾を剥がして、DB の transcript_id に
+# 突合できるベース ID に正規化する。
+# 観測されたパターン:
+#   log_xxxxxxxx_011        — 単一会話番号
+#   log_xxxxxxxx_006-009    — 会話番号レンジ
+# それ以外（純粋な transcript_id）はそのまま返す。
+_SOURCE_ID_SUFFIX_RE = re.compile(r"_\d{1,4}(?:-\d{1,4})?$")
+
+
+def normalize_source_id(sid: str) -> str:
+    """Strip the trailing conversation-block suffix from a Claude-returned source_id."""
+    return _SOURCE_ID_SUFFIX_RE.sub("", sid)
+
 
 def get_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
@@ -90,8 +103,7 @@ def _migrate_transcripts(conn: sqlite3.Connection) -> None:
                 ids = json.loads(row["source_ids"])
                 for sid in ids:
                     analyzed_ids.add(sid)
-                    base = re.sub(r"_\d{1,4}$", "", sid)
-                    analyzed_ids.add(base)
+                    analyzed_ids.add(normalize_source_id(sid))
             if analyzed_ids:
                 now = datetime.now().isoformat()
                 placeholders = ",".join("?" * len(analyzed_ids))
@@ -167,8 +179,9 @@ def delete_transcript(transcript_id: str) -> int:
         faq_ids_to_delete = []
         for row in rows:
             ids = json.loads(row["source_ids"])
-            # Remove this transcript from source_ids
-            updated = [i for i in ids if i != transcript_id]
+            # Match against the normalized base ID so suffixed entries like
+            # `log_xxx_011` / `log_xxx_006-009` are also removed.
+            updated = [i for i in ids if normalize_source_id(i) != transcript_id]
             if not updated:
                 # No remaining sources — delete the FAQ
                 faq_ids_to_delete.append(row["id"])

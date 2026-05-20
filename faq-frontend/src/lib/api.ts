@@ -182,3 +182,58 @@ export const setFinalAnswer = (faqId: string, finalAnswer: string) =>
 
 export const getSources = (faqId: string) =>
   req<SourceBlock[]>(`/api/faqs/${faqId}/sources`);
+
+// ── Export ───────────────────────────────────────────────────────────────────
+
+export type ExportFormat = "markdown" | "json" | "csv";
+
+export type ExportRequest = {
+  formats: ExportFormat[];
+  include_sources: boolean;
+  include_unconfirmed: boolean;
+};
+
+export type ExportResult = {
+  blob: Blob;
+  filename: string;
+  count: number;
+};
+
+function parseFilename(disposition: string | null, fallback: string): string {
+  if (!disposition) return fallback;
+  // Prefer RFC 5987 (filename*=UTF-8''...) — properly handles non-ASCII.
+  const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+  if (star) {
+    try { return decodeURIComponent(star[1]); } catch { /* fall through */ }
+  }
+  const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition);
+  return plain ? plain[1] : fallback;
+}
+
+export async function exportFaqs(body: ExportRequest): Promise<ExportResult> {
+  const res = await fetch(`${BASE}/api/faqs/export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`${res.status} ${text}`);
+  }
+  const blob = await res.blob();
+  const filename = parseFilename(res.headers.get("Content-Disposition"), "faq_export");
+  const count = Number(res.headers.get("X-FAQ-Export-Count") ?? "0");
+  return { blob, filename, count };
+}
+
+export function triggerBrowserDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Revoke after a tick so the download has a chance to start.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

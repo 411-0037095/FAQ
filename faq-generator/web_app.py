@@ -13,12 +13,14 @@ load_dotenv(Path(__file__).parent / ".env", override=True)
 
 import anthropic
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Literal
+from urllib.parse import quote
 
 import db
+import exporters
 from ingest import mask_pii
 import speaker_attribution
 
@@ -271,17 +273,15 @@ async def run_analyze(req: AnalyzeReq):
 
 # ── API: FAQs ──────────────────────────────────────────────────────────────────
 def _resolve_source_transcripts(source_ids: list[str]) -> list[dict]:
-    """Claude が `log_xxx_NNN` のような複合 ID を返すケースに対応し、
-    `_NNN` 末尾ブロック番号を剥がして DB の transcript と突合する。
-    重複は除いて返す。"""
+    """Claude が `log_xxx_NNN` / `log_xxx_NNN-MMM` のような合成 ID を返すケースに対応し、
+    末尾ブロック番号を剥がして DB の transcript と突合する。重複は除いて返す。"""
     seen: set[str] = set()
     result: list[dict] = []
     for sid in source_ids:
         # まずそのまま試す
         t = db.get_transcript(sid)
         if t is None:
-            # `_NNN`（数字 1～4 桁）の suffix を剥がして再試行
-            base = re.sub(r"_\d{1,4}$", "", sid)
+            base = db.normalize_source_id(sid)
             if base != sid:
                 t = db.get_transcript(base)
         if t and t["id"] not in seen:
@@ -441,6 +441,61 @@ def bulk_approve_faqs(req: BulkApproveReq):
         db.log_review_action(fid, f"bulk_adopted_{rec}", None, text)
         approved += 1
     return {"ok": True, "approved": approved, "skipped": skipped}
+
+class ExportReq(BaseModel):
+    formats: list[Literal["markdown", "json", "csv"]]
+    include_sources: bool = True
+    include_unconfirmed: bool = False
+
+
+@app.post("/api/faqs/export")
+def export_faqs(req: ExportReq):
+    if not req.formats:
+        raise HTTPException(400, "少なくとも 1 つの形式を指定してください")
+    # De-dupe but preserve order.
+    formats: list[str] = []
+    for fmt in req.formats:
+        if fmt not in formats:
+            formats.append(fmt)
+
+    faqs = db.get_all_faqs()
+    transcripts = db.get_all_transcripts()
+    answers_by_faq = {f["id"]: db.get_answer_for_faq(f["id"]) for f in faqs}
+    answers_by_faq = {k: v for k, v in answers_by_faq.items() if v is not None}
+
+    payload = exporters.build_export_payload(
+        faqs=faqs,
+        answers_by_faq=answers_by_faq,
+        transcripts=transcripts,
+        options=exporters.ExportOptions(
+            include_sources=req.include_sources,
+            include_unconfirmed=req.include_unconfirmed,
+        ),
+    )
+
+    stamp = datetime.now().strftime("%Y%m%d_%H%M")
+    base_name = f"faq_export_{stamp}"
+
+    if len(formats) == 1:
+        exporter = exporters.get_exporter(formats[0])
+        content = exporter.generate(payload)
+        filename = f"{base_name}{exporter.extension}"
+        media_type = exporter.media_type
+    else:
+        content = exporters.build_zip_bundle(payload, formats, base_name=base_name)
+        filename = f"{base_name}.zip"
+        media_type = "application/zip"
+
+    # RFC 5987 encoding so non-ASCII (e.g. Japanese) filenames survive.
+    headers = {
+        "Content-Disposition": (
+            f'attachment; filename="{filename}"; '
+            f"filename*=UTF-8''{quote(filename)}"
+        ),
+        "X-FAQ-Export-Count": str(payload.metadata.total_faqs),
+    }
+    return Response(content=content, media_type=media_type, headers=headers)
+
 
 @app.post("/api/faqs/{faq_id}/skip")
 def skip(faq_id: str):

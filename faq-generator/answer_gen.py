@@ -75,11 +75,11 @@ async def _call_claude(client: anthropic.AsyncAnthropic, prompt: str, max_retrie
 def _extract_operator_examples(faq: dict, transcripts: list[dict]) -> str:
     """Pull relevant operator Q&A blocks from transcripts for the given FAQ."""
     import re as _re
-    # Claude が `log_xxx_NNN` のような複合 ID を返すため、`_NNN` suffix を剥がして突合する
+    # Claude が `log_xxx_NNN` / `log_xxx_NNN-MMM` のような合成 ID を返すため、末尾を剥がして突合
     resolved_ids: set[str] = set()
     for sid in faq.get("source_ids", []):
         resolved_ids.add(sid)
-        base = _re.sub(r"_\d{1,4}$", "", sid)
+        base = db.normalize_source_id(sid)
         if base != sid:
             resolved_ids.add(base)
     question = faq.get("question", "")
@@ -169,12 +169,21 @@ async def _generate_one(
 
 
 async def generate_all_answers(concurrency: int = 3) -> list[dict]:
-    """Generate draft answers for all pending FAQs."""
+    """Generate draft answers for FAQs that don't yet have an answer record.
+
+    Skips FAQs that already have an answer (approved or draft) so we never
+    overwrite a user-edited or user-approved final_answer.
+    """
     faqs = db.get_all_faqs()
     transcripts = db.get_all_transcripts()
 
     if not faqs:
         logger.warning("No FAQs found. Run 'analyze' first.")
+        return []
+
+    pending = [f for f in faqs if db.get_answer_for_faq(f["id"]) is None]
+    if not pending:
+        logger.info("All FAQs already have answers; skipping generation.")
         return []
 
     client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
@@ -186,7 +195,8 @@ async def generate_all_answers(concurrency: int = 3) -> list[dict]:
         async with sem:
             return await _generate_one(client, faq, transcripts)
 
-    results = await asyncio.gather(*[guarded(f) for f in faqs], return_exceptions=True)
+    results = await asyncio.gather(*[guarded(f) for f in pending], return_exceptions=True)
     answers = [r for r in results if isinstance(r, dict)]
-    logger.info("Generated %d answer(s)", len(answers))
+    logger.info("Generated %d answer(s) (skipped %d with existing answer)",
+                len(answers), len(faqs) - len(pending))
     return answers
