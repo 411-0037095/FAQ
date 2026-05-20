@@ -2,12 +2,11 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import {
-  Search, Trash2, CheckCircle, ChevronLeft, MessageSquare, ChevronRight,
+  Search, Trash2, CheckCircle, ChevronLeft, MessageSquare, ChevronRight, Check, Minus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
@@ -26,6 +25,35 @@ interface Props {
 
 function CategoryBadge({ cat }: { cat: string }) {
   return <Badge variant="secondary" className="text-xs">{cat}</Badge>;
+}
+
+function SelectBox({
+  checked, indeterminate, onToggle,
+}: {
+  checked: boolean;
+  indeterminate?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={indeterminate ? "mixed" : checked}
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+      className={cn(
+        "shrink-0 h-6 w-6 rounded-md border-2 flex items-center justify-center transition-colors cursor-pointer",
+        checked || indeterminate
+          ? "bg-primary border-primary text-primary-foreground"
+          : "border-muted-foreground/50 bg-background hover:border-foreground hover:bg-accent"
+      )}
+    >
+      {indeterminate
+        ? <Minus className="h-4 w-4" strokeWidth={3} />
+        : checked
+          ? <Check className="h-4 w-4" strokeWidth={3} />
+          : null}
+    </button>
+  );
 }
 
 // ── Overview panel ───────────────────────────────────────────────────────────
@@ -104,12 +132,11 @@ function OverviewPanel({
         <Separator />
         {/* Header row */}
         <div className="flex items-center gap-3 px-4 py-2 text-xs text-muted-foreground border-b border-border bg-muted/30">
-          <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
-            <Checkbox
-              checked={selected.size === filtered.length && filtered.length > 0}
-              onCheckedChange={(c) => onSelectAll(c)}
-            />
-          </div>
+          <SelectBox
+            checked={filtered.length > 0 && selected.size === filtered.length}
+            indeterminate={selected.size > 0 && selected.size < filtered.length}
+            onToggle={() => onSelectAll(selected.size !== filtered.length)}
+          />
           <span className="flex-1">質問</span>
           <span className="w-20 text-right hidden md:block">出現回数</span>
           <span className="w-16 text-right">ステータス</span>
@@ -129,15 +156,10 @@ function OverviewPanel({
               )}
               onClick={() => onOpen(faq)}
             >
-              <div
-                className="shrink-0"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <Checkbox
-                  checked={selected.has(faq.id)}
-                  onCheckedChange={(c) => onSelect(faq.id, c)}
-                />
-              </div>
+              <SelectBox
+                checked={selected.has(faq.id)}
+                onToggle={() => onSelect(faq.id, !selected.has(faq.id))}
+              />
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-foreground line-clamp-2">{faq.question}</p>
                 <div className="flex items-center gap-1.5 mt-1 flex-wrap">
