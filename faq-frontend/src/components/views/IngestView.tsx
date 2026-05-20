@@ -142,8 +142,8 @@ export function IngestView({ transcripts, onReload, onDone, showToast, withLoadi
 
       if (isTxt) {
         await withLoading(async () => {
-          await uploadTxt(file);
-          showToast(`${file.name} を取り込みました`);
+          const res = await uploadTxt(file);
+          showToast(`${file.name} を ${res.conversation_count} 件の会話に整理して取り込みました`);
           await onReload();
         });
       } else if (isExcel) {

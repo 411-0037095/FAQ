@@ -70,10 +70,16 @@ export const previewFile = (file: File) => {
   return req<PreviewResult>("/api/preview-excel", { method: "POST", body: fd });
 };
 
+export type IngestTxtResult = {
+  id: string;
+  conversation_count: number;
+  chunks_processed: number;
+};
+
 export const uploadTxt = (file: File) => {
   const fd = new FormData();
   fd.append("file", file);
-  return req<{ id: string }>("/api/ingest-file", { method: "POST", body: fd });
+  return req<IngestTxtResult>("/api/ingest-file", { method: "POST", body: fd });
 };
 
 export const uploadExcel = (
