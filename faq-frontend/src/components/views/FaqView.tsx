@@ -2,11 +2,12 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import {
-  Search, Trash2, CheckCircle, ChevronLeft, MessageSquare, ChevronRight, Check, Minus,
+  Search, Trash2, CheckCircle, ChevronLeft, MessageSquare, ChevronRight, Check, Minus, FileText, FolderOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
@@ -26,6 +27,121 @@ interface Props {
 function CategoryBadge({ cat }: { cat: string }) {
   return <Badge variant="secondary" className="text-xs">{cat}</Badge>;
 }
+
+// ── File grouping helpers ────────────────────────────────────────────────────
+
+type FileGroup = { id: string; name: string; count: number };
+
+function groupFaqsByFile(faqs: Faq[]): FileGroup[] {
+  const map = new Map<string, FileGroup>();
+  for (const f of faqs) {
+    const sfs = f.source_files ?? [];
+    if (sfs.length === 0) {
+      const g = map.get("__unmapped__") ?? { id: "__unmapped__", name: "（ソース不明）", count: 0 };
+      g.count++;
+      map.set("__unmapped__", g);
+    } else {
+      for (const sf of sfs) {
+        const g = map.get(sf.id) ?? { id: sf.id, name: sf.source_file, count: 0 };
+        g.count++;
+        map.set(sf.id, g);
+      }
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => b.count - a.count);
+}
+
+function faqMatchesFile(faq: Faq, fileId: string | null): boolean {
+  if (fileId === null) return true;
+  const sfs = faq.source_files ?? [];
+  if (fileId === "__unmapped__") return sfs.length === 0;
+  return sfs.some((sf) => sf.id === fileId);
+}
+
+// ── Files panel (landing) ────────────────────────────────────────────────────
+
+function FilesPanel({
+  faqs, onOpenFile, onOpenAll,
+}: {
+  faqs: Faq[];
+  onOpenFile: (fileId: string) => void;
+  onOpenAll: () => void;
+}) {
+  const groups = groupFaqsByFile(faqs);
+  const total = faqs.length;
+  const approved = faqs.filter((f) => f.status === "approved").length;
+
+  return (
+    <div className="flex flex-col gap-4 p-6 max-w-5xl mx-auto w-full animate-fade-in">
+      {/* Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[
+          { label: "FAQ 総数", value: total },
+          { label: "確定済み", value: approved },
+          { label: "未確定", value: total - approved },
+          { label: "ソースファイル", value: groups.filter((g) => g.id !== "__unmapped__").length },
+        ].map(({ label, value }) => (
+          <Card key={label}>
+            <CardContent className="p-4">
+              <p className="text-xs text-muted-foreground">{label}</p>
+              <p className="text-2xl font-semibold text-foreground mt-1">{value}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader className="py-3">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <FolderOpen className="h-4 w-4 text-muted-foreground" />
+            取り込み元ファイル
+          </CardTitle>
+        </CardHeader>
+        <Separator />
+        {/* "すべて" 行 */}
+        <div
+          className="flex items-center gap-3 px-4 py-3 border-b border-border hover:bg-accent/40 transition-colors cursor-pointer group"
+          onClick={onOpenAll}
+        >
+          <div className="rounded bg-secondary p-1.5">
+            <FolderOpen className="h-4 w-4 text-muted-foreground" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-foreground">すべての FAQ</p>
+            <p className="text-xs text-muted-foreground mt-0.5">ファイル横断で全件表示</p>
+          </div>
+          <Badge variant="secondary" className="text-xs shrink-0">{total} 件</Badge>
+          <ChevronRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+        </div>
+        {/* ファイル行 */}
+        {groups.length === 0 ? (
+          <div className="px-4 py-12 text-center text-sm text-muted-foreground">
+            FAQ がまだありません。データを取り込んで分析してください。
+          </div>
+        ) : (
+          groups.map((g) => (
+            <div
+              key={g.id}
+              className="flex items-center gap-3 px-4 py-3 border-b border-border last:border-0 hover:bg-accent/40 transition-colors cursor-pointer group"
+              onClick={() => onOpenFile(g.id)}
+            >
+              <div className="rounded bg-secondary p-1.5">
+                <FileText className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-foreground truncate">{g.name}</p>
+              </div>
+              <Badge variant="secondary" className="text-xs shrink-0">抽出：{g.count} 件</Badge>
+              <ChevronRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+            </div>
+          ))
+        )}
+      </Card>
+    </div>
+  );
+}
+
+// ── Checkbox ─────────────────────────────────────────────────────────────────
 
 function SelectBox({
   checked, indeterminate, onToggle,
@@ -59,30 +175,51 @@ function SelectBox({
 // ── Overview panel ───────────────────────────────────────────────────────────
 
 function OverviewPanel({
-  faqs, selected, onSelect, onSelectAll, onDelete, onBulkApprove, onOpen,
+  faqs, filterFileId, onFilterFileChange, onBack, selected, onSelect, onSelectAll, onDelete, onBulkApprove, onOpen,
 }: {
   faqs: Faq[];
+  filterFileId: string | null;
+  onFilterFileChange: (id: string | null) => void;
+  onBack: () => void;
   selected: Set<string>;
   onSelect: (id: string, checked: boolean) => void;
-  onSelectAll: (checked: boolean) => void;
+  onSelectAll: (ids: string[], checked: boolean) => void;
   onDelete: (ids: string[]) => void;
   onBulkApprove: (ids: string[]) => void;
   onOpen: (faq: Faq) => void;
 }) {
   const [search, setSearch] = useState("");
-  const filtered = faqs.filter((f) =>
+  const fileGroups = groupFaqsByFile(faqs);
+  const scoped = faqs.filter((f) => faqMatchesFile(f, filterFileId));
+  const filtered = scoped.filter((f) =>
     f.question.toLowerCase().includes(search.toLowerCase()) ||
     f.category.toLowerCase().includes(search.toLowerCase())
   );
-  const total = faqs.length;
-  const approved = faqs.filter((f) => f.status === "approved").length;
+  const total = scoped.length;
+  const approved = scoped.filter((f) => f.status === "approved").length;
+  const currentFileName = filterFileId
+    ? (fileGroups.find((g) => g.id === filterFileId)?.name ?? filterFileId)
+    : "すべての FAQ";
 
   return (
     <div className="flex flex-col gap-4 p-6 max-w-5xl mx-auto w-full animate-fade-in">
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 text-sm">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          ファイル一覧へ
+        </button>
+        <span className="text-muted-foreground">/</span>
+        <span className="font-medium text-foreground truncate">{currentFileName}</span>
+      </div>
+
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { label: "FAQ 総数", value: total },
+          { label: "対象FAQ数", value: total },
           { label: "確定済み", value: approved },
           { label: "未確定", value: total - approved },
           { label: "カバー率", value: `${total ? Math.round((approved / total) * 100) : 0}%` },
@@ -98,15 +235,27 @@ function OverviewPanel({
 
       {/* List */}
       <Card>
-        <CardHeader className="flex-row items-center justify-between gap-3 py-3">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              className="w-full h-8 pl-8 pr-3 text-sm rounded-md border border-input bg-background focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 outline-none transition-colors"
-              placeholder="検索…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+        <CardHeader className="flex-row items-center justify-between gap-3 py-3 flex-wrap">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <div className="relative flex-1 max-w-xs">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <input
+                className="w-full h-8 pl-8 pr-3 text-sm rounded-md border border-input bg-background focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 outline-none transition-colors"
+                placeholder="検索…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <Select
+              value={filterFileId ?? ""}
+              onChange={(e) => onFilterFileChange(e.target.value || null)}
+              className="max-w-[200px]"
+            >
+              <option value="">すべてのファイル</option>
+              {fileGroups.map((g) => (
+                <option key={g.id} value={g.id}>{g.name} ({g.count})</option>
+              ))}
+            </Select>
           </div>
           {selected.size > 0 && (
             <div className="flex gap-2">
@@ -133,9 +282,11 @@ function OverviewPanel({
         {/* Header row */}
         <div className="flex items-center gap-3 px-4 py-2 text-xs text-muted-foreground border-b border-border bg-muted/30">
           <SelectBox
-            checked={filtered.length > 0 && selected.size === filtered.length}
-            indeterminate={selected.size > 0 && selected.size < filtered.length}
-            onToggle={() => onSelectAll(selected.size !== filtered.length)}
+            checked={filtered.length > 0 && filtered.every((f) => selected.has(f.id))}
+            indeterminate={filtered.some((f) => selected.has(f.id)) && !filtered.every((f) => selected.has(f.id))}
+            onToggle={() =>
+              onSelectAll(filtered.map((f) => f.id), !filtered.every((f) => selected.has(f.id)))
+            }
           />
           <span className="flex-1">質問</span>
           <span className="w-20 text-right hidden md:block">出現回数</span>
@@ -165,6 +316,18 @@ function OverviewPanel({
                 <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                   <CategoryBadge cat={faq.category} />
                   <span className="text-xs text-muted-foreground">信頼度 {Math.round(faq.confidence * 100)}%</span>
+                  {(faq.source_files ?? []).length > 0 && (
+                    <span
+                      className="text-xs text-muted-foreground flex items-center gap-1 truncate max-w-[260px]"
+                      title={(faq.source_files ?? []).map((s) => s.source_file).join(", ")}
+                    >
+                      <FileText className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{faq.source_files[0].source_file}</span>
+                      {faq.source_files.length > 1 && (
+                        <span className="shrink-0">+{faq.source_files.length - 1} 件</span>
+                      )}
+                    </span>
+                  )}
                 </div>
               </div>
               <span className="text-sm text-muted-foreground w-20 text-right hidden md:block shrink-0">
@@ -399,6 +562,8 @@ function DetailPanel({
 
 export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
   const [active, setActive] = useState<Faq | null>(null);
+  const [view, setView] = useState<"files" | "list">("files");
+  const [filterFileId, setFilterFileId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const handleSelect = (id: string, checked: boolean) => {
@@ -409,8 +574,8 @@ export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
     });
   };
 
-  const handleSelectAll = (checked: boolean) => {
-    setSelected(checked ? new Set(faqs.map((f) => f.id)) : new Set());
+  const handleSelectAll = (ids: string[], checked: boolean) => {
+    setSelected(checked ? new Set(ids) : new Set());
   };
 
   const handleDelete = async (ids: string[]) => {
@@ -450,9 +615,36 @@ export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
     );
   }
 
+  if (view === "files") {
+    return (
+      <FilesPanel
+        faqs={faqs}
+        onOpenFile={(id) => {
+          setFilterFileId(id);
+          setSelected(new Set());
+          setView("list");
+        }}
+        onOpenAll={() => {
+          setFilterFileId(null);
+          setSelected(new Set());
+          setView("list");
+        }}
+      />
+    );
+  }
+
   return (
     <OverviewPanel
       faqs={faqs}
+      filterFileId={filterFileId}
+      onFilterFileChange={(id) => {
+        setFilterFileId(id);
+        setSelected(new Set());
+      }}
+      onBack={() => {
+        setSelected(new Set());
+        setView("files");
+      }}
       selected={selected}
       onSelect={handleSelect}
       onSelectAll={handleSelectAll}

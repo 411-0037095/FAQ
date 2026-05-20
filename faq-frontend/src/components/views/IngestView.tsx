@@ -266,6 +266,9 @@ export function IngestView({ transcripts, onReload, onDone, showToast, withLoadi
                     <p className="text-sm font-medium text-foreground truncate">{t.source_file}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{formatDate(t.created_at)}</p>
                   </div>
+                  {t.faq_count > 0 && (
+                    <Badge variant="secondary" className="text-xs shrink-0">抽出：{t.faq_count} 件</Badge>
+                  )}
                   <Badge variant="outline" className="text-xs shrink-0">{ext}</Badge>
                   <button
                     onClick={() => handleDelete(t.id, t.source_file)}

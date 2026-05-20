@@ -16,6 +16,12 @@ export type Transcript = {
   source_file: string;
   content: string;
   created_at: string;
+  faq_count: number;
+};
+
+export type SourceFile = {
+  id: string;
+  source_file: string;
 };
 
 export type Faq = {
@@ -23,6 +29,7 @@ export type Faq = {
   question: string;
   frequency: number;
   source_ids: string[];
+  source_files: SourceFile[];
   category: string;
   confidence: number;
   status: "pending" | "approved";

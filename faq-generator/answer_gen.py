@@ -75,13 +75,19 @@ async def _call_claude(client: anthropic.AsyncAnthropic, prompt: str, max_retrie
 def _extract_operator_examples(faq: dict, transcripts: list[dict]) -> str:
     """Pull relevant operator Q&A blocks from transcripts for the given FAQ."""
     import re as _re
-    source_ids = set(faq.get("source_ids", []))
+    # Claude が `log_xxx_NNN` のような複合 ID を返すため、`_NNN` suffix を剥がして突合する
+    resolved_ids: set[str] = set()
+    for sid in faq.get("source_ids", []):
+        resolved_ids.add(sid)
+        base = _re.sub(r"_\d{1,4}$", "", sid)
+        if base != sid:
+            resolved_ids.add(base)
     question = faq.get("question", "")
     keywords = [w for w in _re.split(r'[\s　、。？！・/　]', question) if len(w) >= 2]
 
     # Use only transcripts referenced by source_ids. Falling back to all transcripts
     # leaks unrelated conversations into the prompt and contaminates the answer.
-    candidates = [t for t in transcripts if t["id"] in source_ids]
+    candidates = [t for t in transcripts if t["id"] in resolved_ids]
     if not candidates:
         return "（このFAQに紐づく実績データなし）"
 

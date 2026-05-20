@@ -106,7 +106,14 @@ def get_stats():
 
 @app.get("/api/transcripts")
 def get_transcripts():
-    return db.get_all_transcripts()
+    transcripts = db.get_all_transcripts()
+    # transcript ID → そのファイルから抽出された FAQ 件数
+    counts: dict[str, int] = {t["id"]: 0 for t in transcripts}
+    for f in db.get_all_faqs():
+        for t in _resolve_source_transcripts(f.get("source_ids", [])):
+            if t["id"] in counts:
+                counts[t["id"]] += 1
+    return [{**t, "faq_count": counts.get(t["id"], 0)} for t in transcripts]
 
 @app.delete("/api/transcripts/{tid}")
 def delete_transcript(tid: str):
@@ -226,16 +233,43 @@ async def run_analyze(limit: int = 50):
         return {"faqs": len(faqs), "answers": len(answers)}
 
 # ── API: FAQs ──────────────────────────────────────────────────────────────────
+def _resolve_source_transcripts(source_ids: list[str]) -> list[dict]:
+    """Claude が `log_xxx_NNN` のような複合 ID を返すケースに対応し、
+    `_NNN` 末尾ブロック番号を剥がして DB の transcript と突合する。
+    重複は除いて返す。"""
+    seen: set[str] = set()
+    result: list[dict] = []
+    for sid in source_ids:
+        # まずそのまま試す
+        t = db.get_transcript(sid)
+        if t is None:
+            # `_NNN`（数字 1～4 桁）の suffix を剥がして再試行
+            base = re.sub(r"_\d{1,4}$", "", sid)
+            if base != sid:
+                t = db.get_transcript(base)
+        if t and t["id"] not in seen:
+            seen.add(t["id"])
+            result.append(t)
+    return result
+
+
+def _faq_with_sources(f: dict) -> dict:
+    """FAQ に source_files（紐づくファイル名）と answer を追加して返す。"""
+    transcripts = _resolve_source_transcripts(f.get("source_ids", []))
+    source_files = [{"id": t["id"], "source_file": t["source_file"]} for t in transcripts]
+    return {**f, "answer": db.get_answer_for_faq(f["id"]), "source_files": source_files}
+
+
 @app.get("/api/faqs")
 def get_faqs():
-    return [{**f, "answer": db.get_answer_for_faq(f["id"])} for f in db.get_all_faqs()]
+    return [_faq_with_sources(f) for f in db.get_all_faqs()]
 
 @app.get("/api/faqs/{faq_id}")
 def get_faq(faq_id: str):
     f = db.get_faq(faq_id)
     if not f:
         raise HTTPException(404)
-    return {**f, "answer": db.get_answer_for_faq(faq_id)}
+    return _faq_with_sources(f)
 
 @app.get("/api/faqs/{faq_id}/answer")
 def get_faq_answer(faq_id: str):
@@ -259,9 +293,7 @@ def get_sources(faq_id: str):
     if not f:
         raise HTTPException(404)
 
-    source_ids = f.get("source_ids", [])
-    matched_ts = [{"id": s, **{k: v for k, v in (db.get_transcript(s) or {}).items()}}
-                  for s in source_ids if db.get_transcript(s)]
+    matched_ts = _resolve_source_transcripts(f.get("source_ids", []))
     all_ts = matched_ts if matched_ts else db.get_all_transcripts()
 
     question = f.get("question", "")
