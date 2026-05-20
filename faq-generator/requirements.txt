@@ -1,7 +1,14 @@
+# Runtime
 anthropic>=0.40.0
-openai-whisper>=20231117
-rich>=13.7.0
-python-dotenv>=1.0.0
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9
+pandas>=2.1.0
+openpyxl>=3.1.0
 aiofiles>=23.2.1
 aiohttp>=3.9.0
-pandas>=2.1.0
+python-dotenv>=1.0.0
+rich>=13.7.0
+
+# Audio ingestion (optional): pip install openai-whisper
+# ingest.py imports it lazily and falls back to a placeholder when missing.
