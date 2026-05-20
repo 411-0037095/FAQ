@@ -334,6 +334,33 @@ def bulk_delete_faqs(req: BulkDeleteReq):
             db.delete_faq(fid)
     return {"ok": True, "deleted": len(req.ids)}
 
+
+class BulkApproveReq(BaseModel):
+    ids: list[str]
+
+@app.post("/api/faqs/bulk-approve")
+def bulk_approve_faqs(req: BulkApproveReq):
+    approved = 0
+    skipped: list[dict] = []
+    for fid in req.ids:
+        if not db.get_faq(fid):
+            skipped.append({"id": fid, "reason": "not_found"})
+            continue
+        ans = db.get_answer_for_faq(fid)
+        if not ans:
+            skipped.append({"id": fid, "reason": "no_answer"})
+            continue
+        rec = ans.get("recommended") if ans.get("recommended") in ("from_operator", "from_general") else "from_general"
+        text = ans.get(rec) or ans.get("from_general") or ans.get("from_operator") or ""
+        if not text.strip():
+            skipped.append({"id": fid, "reason": "empty_answer"})
+            continue
+        db.update_answer(fid, {"final_answer": text, "status": "approved"})
+        db.update_faq_status(fid, "approved")
+        db.log_review_action(fid, f"bulk_adopted_{rec}", None, text)
+        approved += 1
+    return {"ok": True, "approved": approved, "skipped": skipped}
+
 @app.post("/api/faqs/{faq_id}/skip")
 def skip(faq_id: str):
     db.log_review_action(faq_id, "skipped")
