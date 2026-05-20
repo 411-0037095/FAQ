@@ -20,6 +20,7 @@ from typing import Literal
 
 import db
 from ingest import mask_pii
+import speaker_attribution
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI()
@@ -115,32 +116,43 @@ def delete_transcript(tid: str):
     return {"ok": True, "deleted_faqs": deleted_faqs}
 
 # ── API: ingest ────────────────────────────────────────────────────────────────
-@app.post("/api/ingest-text")
-async def ingest_text(req: IngestTextReq):
-    content = mask_pii(req.content)
-    tid = make_transcript_id(req.filename, content)
+async def _label_and_save(filename: str, raw_text: str) -> dict:
+    """raw text → 話者識別 → DB 保存。HTTPException を投げる。"""
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        raise HTTPException(400, "ANTHROPIC_API_KEY が設定されていません。.env を確認してください。")
+    masked = mask_pii(raw_text)
+    try:
+        labeled, conversation_count, chunks_processed = await speaker_attribution.label_speakers(masked)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(502, f"話者識別に失敗しました: {exc}")
+    tid = make_transcript_id(filename, labeled)
     out = Path(__file__).parent / "data" / "transcripts" / f"{tid}.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(content, encoding="utf-8")
-    db.save_transcript(tid, req.filename, content)
-    return {"id": tid}
+    out.write_text(labeled, encoding="utf-8")
+    db.save_transcript(tid, filename, labeled)
+    return {
+        "id": tid,
+        "conversation_count": conversation_count,
+        "chunks_processed": chunks_processed,
+    }
+
+@app.post("/api/ingest-text")
+async def ingest_text(req: IngestTextReq):
+    return await _label_and_save(req.filename, req.content)
 
 @app.post("/api/ingest-file")
 async def ingest_file(file: UploadFile = File(...)):
     raw = await file.read()
+    content = ""
     for enc in ["utf-8", "cp932"]:
         try:
             content = raw.decode(enc)
             break
         except Exception:
             content = raw.decode("utf-8", errors="replace")
-    content = mask_pii(content)
-    tid = make_transcript_id(file.filename, content)
-    out = Path(__file__).parent / "data" / "transcripts" / f"{tid}.txt"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(content, encoding="utf-8")
-    db.save_transcript(tid, file.filename, content)
-    return {"id": tid}
+    return await _label_and_save(file.filename, content)
 
 def _read_df(raw: bytes, fname: str):
     import pandas as pd
