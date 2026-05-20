@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from datetime import datetime
 
@@ -117,11 +118,25 @@ async def extract_faqs(
     faqs = _parse_faq_json(raw)
     faqs = faqs[:limit]
 
+    # Claude always emits sequential IDs starting at faq_001 — colliding with
+    # prior runs would silently overwrite existing FAQs via INSERT OR REPLACE.
+    # Renumber from `max(existing) + 1` to keep IDs unique and append-only.
+    existing_max = 0
+    for f in db.get_all_faqs():
+        m = re.match(r"^faq_(\d+)$", f["id"])
+        if m:
+            existing_max = max(existing_max, int(m.group(1)))
+
     now = datetime.now().isoformat()
-    for faq in faqs:
+    for idx, faq in enumerate(faqs, start=1):
+        new_id = f"faq_{existing_max + idx:03d}"
+        if faq.get("id") and faq["id"] != new_id:
+            logger.info("Renumbering FAQ %s -> %s to avoid collision", faq.get("id"), new_id)
+        faq["id"] = new_id
         faq.setdefault("status", "pending")
         faq.setdefault("created_at", now)
         db.save_faq(faq)
 
-    logger.info("Extracted and saved %d FAQ(s)", len(faqs))
+    logger.info("Extracted and saved %d FAQ(s) (IDs %d-%d)",
+                len(faqs), existing_max + 1, existing_max + len(faqs))
     return faqs
