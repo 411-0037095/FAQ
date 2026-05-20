@@ -13,10 +13,10 @@ import { type Faq } from "@/lib/api";
 function LoadingOverlay({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <div className="fixed inset-0 z-50 bg-background/70 backdrop-blur-sm flex items-center justify-center">
-      <div className="bg-card border border-border rounded-lg shadow-lg p-6 flex flex-col items-center gap-4 min-w-[300px] max-w-md">
-        <Loader2 className="h-8 w-8 animate-spin text-foreground" />
-        <p className="text-sm text-foreground font-medium text-center whitespace-pre-line">{message}</p>
+    <div className="fixed inset-0 z-50 bg-foreground/20 backdrop-blur-[2px] flex items-center justify-center">
+      <div className="bg-white border border-border rounded-lg shadow-lg px-5 py-4 flex items-center gap-3 min-w-[280px] max-w-md">
+        <Loader2 className="h-4 w-4 animate-spin text-[var(--brand)] shrink-0" />
+        <p className="text-[13px] text-foreground whitespace-pre-line leading-relaxed">{message}</p>
       </div>
     </div>
   );
@@ -37,7 +37,7 @@ export default function Home() {
   };
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background">
+    <div className="flex h-screen overflow-hidden bg-background">
       <Nav tab={tab} onChange={setTab} doneCount={faqs.length} />
 
       <main className="flex-1 overflow-y-auto">
@@ -62,7 +62,10 @@ export default function Home() {
         {tab === 2 && (
           <WorkflowView
             faqs={faqs}
+            transcripts={transcripts}
             onOpenFaq={handleWorkflowOpen}
+            onJumpToIngest={() => setTab(0)}
+            onJumpToFaq={() => setTab(1)}
           />
         )}
       </main>

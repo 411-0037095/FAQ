@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FAQ 自動生成ツール",
-  description: "コールセンター会話ログからFAQを自動生成",
+  title: "Knowledge Hub — FAQ 運用管理",
+  description: "問い合わせログから FAQ 候補を抽出し、レビュー・ナレッジベース化するプラットフォーム",
 };
 
 export default function RootLayout({
