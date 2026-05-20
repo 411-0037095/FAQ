@@ -6,7 +6,7 @@ import { type Faq, type Transcript, getFaqs, getTranscripts } from "@/lib/api";
 export function useStore() {
   const [faqs, setFaqs] = useState<Faq[]>([]);
   const [transcripts, setTranscripts] = useState<Transcript[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; type: "ok" | "err" } | null>(null);
 
   const showToast = useCallback((msg: string, type: "ok" | "err" = "ok") => {
@@ -25,19 +25,19 @@ export function useStore() {
   }, [showToast]);
 
   const withLoading = useCallback(
-    async <T>(fn: () => Promise<T>): Promise<T | undefined> => {
-      setLoading(true);
+    async <T>(fn: () => Promise<T>, message?: string): Promise<T | undefined> => {
+      setLoadingMessage(message ?? "処理中…");
       try {
         return await fn();
       } catch (e) {
         showToast(e instanceof Error ? e.message : "エラーが発生しました", "err");
         return undefined;
       } finally {
-        setLoading(false);
+        setLoadingMessage(null);
       }
     },
     [showToast]
   );
 
-  return { faqs, transcripts, loading, toast, reload, showToast, withLoading, setFaqs };
+  return { faqs, transcripts, loadingMessage, toast, reload, showToast, withLoading, setFaqs };
 }

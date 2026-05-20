@@ -21,7 +21,7 @@ interface Props {
   faqs: Faq[];
   onReload: () => Promise<void>;
   showToast: (msg: string, type?: "ok" | "err") => void;
-  withLoading: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
+  withLoading: <T>(fn: () => Promise<T>, message?: string) => Promise<T | undefined>;
 }
 
 function CategoryBadge({ cat }: { cat: string }) {
@@ -358,7 +358,7 @@ function DetailPanel({
   onBack: () => void;
   onReload: () => Promise<void>;
   showToast: (msg: string, type?: "ok" | "err") => void;
-  withLoading: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
+  withLoading: <T>(fn: () => Promise<T>, message?: string) => Promise<T | undefined>;
 }) {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [sources, setSources] = useState<SourceBlock[]>([]);
@@ -589,7 +589,7 @@ export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
       showToast(`${ids.length} 件削除しました`);
       setSelected(new Set());
       await onReload();
-    });
+    }, `${ids.length} 件の FAQ を削除しています…`);
   };
 
   const handleBulkApprove = async (ids: string[]) => {
@@ -600,7 +600,7 @@ export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
       showToast(`${res.approved} 件確定しました${skippedMsg}`);
       setSelected(new Set());
       await onReload();
-    });
+    }, `${ids.length} 件の FAQ を確定しています…`);
   };
 
   if (active) {

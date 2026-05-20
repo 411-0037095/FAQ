@@ -33,7 +33,7 @@ interface Props {
   onReload: () => Promise<void>;
   onDone: () => void;
   showToast: (msg: string, type?: "ok" | "err") => void;
-  withLoading: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
+  withLoading: <T>(fn: () => Promise<T>, message?: string) => Promise<T | undefined>;
 }
 
 function formatDate(iso: string) {
@@ -145,9 +145,9 @@ export function IngestView({ transcripts, onReload, onDone, showToast, withLoadi
           const res = await uploadTxt(file);
           showToast(`${file.name} を ${res.conversation_count} 件の会話に整理して取り込みました`);
           await onReload();
-        });
+        }, `${file.name} を取り込んでいます…\n話者を識別中（10〜30秒程度かかります）`);
       } else if (isExcel) {
-        const prev = await withLoading(() => previewFile(file));
+        const prev = await withLoading(() => previewFile(file), `${file.name} を読み込んでいます…`);
         if (prev) setMappingTarget({ file, preview: prev });
       } else {
         showToast("CSV / Excel / TXT ファイルを選択してください", "err");
@@ -171,7 +171,7 @@ export function IngestView({ transcripts, onReload, onDone, showToast, withLoadi
       await uploadExcel(file, q, a, cat);
       showToast(`${preview.filename} を取り込みました`);
       await onReload();
-    });
+    }, `${file.name} を取り込んでいます…`);
   };
 
   const handleDelete = async (id: string, name: string) => {
@@ -179,7 +179,7 @@ export function IngestView({ transcripts, onReload, onDone, showToast, withLoadi
       const res = await deleteTranscript(id);
       showToast(`${name} を削除しました（FAQ ${res.deleted_faqs} 件も削除）`);
       await onReload();
-    });
+    }, `${name} を削除しています…`);
   };
 
   const handleAnalyze = async () => {
@@ -192,7 +192,7 @@ export function IngestView({ transcripts, onReload, onDone, showToast, withLoadi
       showToast(`FAQ ${res.faqs} 件・回答 ${res.answers} 件を生成しました`);
       await onReload();
       onDone();
-    });
+    }, "FAQ を分析・生成しています…\nClaude が会話ログから頻出質問を抽出し、回答案を作成中です。\n件数によって 30 秒〜数分かかります。");
   };
 
   return (
