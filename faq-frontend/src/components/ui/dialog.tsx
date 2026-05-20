@@ -18,7 +18,7 @@ function DialogBackdrop({ className, ...props }: React.ComponentProps<typeof Bas
     <BaseDialog.Backdrop
       data-slot="dialog-backdrop"
       className={cn(
-        "fixed inset-0 z-50 bg-black/40 backdrop-blur-sm transition-opacity data-[open]:opacity-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
+        "fixed inset-0 z-50 bg-foreground/20 backdrop-blur-[2px] transition-opacity data-[open]:opacity-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
         className
       )}
       {...props}
@@ -37,7 +37,7 @@ function DialogPopup({
       <BaseDialog.Popup
         data-slot="dialog-popup"
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg rounded-xl bg-card ring-1 ring-foreground/10 shadow-xl p-0 overflow-hidden",
+          "fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg rounded-lg bg-card border border-border shadow-lg p-0 overflow-hidden",
           "transition-all data-[open]:opacity-100 data-[open]:scale-100",
           "data-[starting-style]:opacity-0 data-[starting-style]:scale-95",
           "data-[ending-style]:opacity-0 data-[ending-style]:scale-95",
@@ -65,7 +65,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof BaseDi
   return (
     <BaseDialog.Title
       data-slot="dialog-title"
-      className={cn("text-base font-semibold text-foreground", className)}
+      className={cn("text-[14px] font-semibold text-foreground", className)}
       {...props}
     />
   );

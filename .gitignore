@@ -30,6 +30,10 @@ yarn-error.log*
 *.db-shm
 *.db-wal
 
+# ランタイム生成データ
+faq-generator/data/transcripts/
+faq-generator/output/
+
 # Claude設定（個人設定）
 .claude/settings.local.json
 

@@ -6,7 +6,10 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
     <div
       data-slot="card"
       ref={ref}
-      className={cn("rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10", className)}
+      className={cn(
+        "rounded-lg bg-card text-card-foreground border border-border",
+        className
+      )}
       {...props}
     />
   )
@@ -15,21 +18,36 @@ Card.displayName = "Card";
 
 const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div data-slot="card-header" ref={ref} className={cn("flex flex-col gap-1.5 p-4 pb-0", className)} {...props} />
+    <div
+      data-slot="card-header"
+      ref={ref}
+      className={cn("flex flex-col gap-1 px-4 py-3", className)}
+      {...props}
+    />
   )
 );
 CardHeader.displayName = "CardHeader";
 
 const CardTitle = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div data-slot="card-title" ref={ref} className={cn("text-base font-semibold leading-tight", className)} {...props} />
+    <div
+      data-slot="card-title"
+      ref={ref}
+      className={cn("text-sm font-semibold leading-tight text-foreground", className)}
+      {...props}
+    />
   )
 );
 CardTitle.displayName = "CardTitle";
 
 const CardDescription = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div data-slot="card-description" ref={ref} className={cn("text-xs text-muted-foreground", className)} {...props} />
+    <div
+      data-slot="card-description"
+      ref={ref}
+      className={cn("text-xs text-muted-foreground", className)}
+      {...props}
+    />
   )
 );
 CardDescription.displayName = "CardDescription";
@@ -43,7 +61,7 @@ CardContent.displayName = "CardContent";
 
 const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div data-slot="card-footer" ref={ref} className={cn("flex items-center p-4 pt-0", className)} {...props} />
+    <div data-slot="card-footer" ref={ref} className={cn("flex items-center px-4 py-3 border-t border-border", className)} {...props} />
   )
 );
 CardFooter.displayName = "CardFooter";
