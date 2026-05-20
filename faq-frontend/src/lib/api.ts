@@ -115,6 +115,19 @@ export const bulkDeleteFaqs = (ids: string[]) =>
     body: JSON.stringify({ ids }),
   });
 
+export type BulkApproveResult = {
+  ok: boolean;
+  approved: number;
+  skipped: { id: string; reason: "not_found" | "no_answer" | "empty_answer" }[];
+};
+
+export const bulkApproveFaqs = (ids: string[]) =>
+  req<BulkApproveResult>("/api/faqs/bulk-approve", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+
 export const getAnswer = (faqId: string) =>
   req<Answer>(`/api/faqs/${faqId}/answer`);
 

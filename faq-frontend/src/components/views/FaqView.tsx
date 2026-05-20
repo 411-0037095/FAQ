@@ -13,7 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
 import {
   type Faq, type Answer, type SourceBlock,
-  getAnswer, editDraft, approveFaq, setFinalAnswer, getSources, deleteFaq, bulkDeleteFaqs,
+  getAnswer, editDraft, approveFaq, setFinalAnswer, getSources, deleteFaq, bulkDeleteFaqs, bulkApproveFaqs,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -31,13 +31,14 @@ function CategoryBadge({ cat }: { cat: string }) {
 // ── Overview panel ───────────────────────────────────────────────────────────
 
 function OverviewPanel({
-  faqs, selected, onSelect, onSelectAll, onDelete, onOpen,
+  faqs, selected, onSelect, onSelectAll, onDelete, onBulkApprove, onOpen,
 }: {
   faqs: Faq[];
   selected: Set<string>;
   onSelect: (id: string, checked: boolean) => void;
   onSelectAll: (checked: boolean) => void;
   onDelete: (ids: string[]) => void;
+  onBulkApprove: (ids: string[]) => void;
   onOpen: (faq: Faq) => void;
 }) {
   const [search, setSearch] = useState("");
@@ -80,24 +81,35 @@ function OverviewPanel({
             />
           </div>
           {selected.size > 0 && (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => onDelete(Array.from(selected))}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {selected.size} 件削除
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onBulkApprove(Array.from(selected))}
+              >
+                <CheckCircle className="h-3.5 w-3.5" />
+                {selected.size} 件確定
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => onDelete(Array.from(selected))}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {selected.size} 件削除
+              </Button>
+            </div>
           )}
         </CardHeader>
         <Separator />
         {/* Header row */}
         <div className="flex items-center gap-3 px-4 py-2 text-xs text-muted-foreground border-b border-border bg-muted/30">
-          <Checkbox
-            checked={selected.size === filtered.length && filtered.length > 0}
-            onCheckedChange={(c) => onSelectAll(c)}
-            className="shrink-0"
-          />
+          <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+            <Checkbox
+              checked={selected.size === filtered.length && filtered.length > 0}
+              onCheckedChange={(c) => onSelectAll(c)}
+            />
+          </div>
           <span className="flex-1">質問</span>
           <span className="w-20 text-right hidden md:block">出現回数</span>
           <span className="w-16 text-right">ステータス</span>
@@ -117,12 +129,15 @@ function OverviewPanel({
               )}
               onClick={() => onOpen(faq)}
             >
-              <Checkbox
-                checked={selected.has(faq.id)}
-                onCheckedChange={(c) => { onSelect(faq.id, c); }}
-                onClick={(e) => e.stopPropagation()}
+              <div
                 className="shrink-0"
-              />
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Checkbox
+                  checked={selected.has(faq.id)}
+                  onCheckedChange={(c) => onSelect(faq.id, c)}
+                />
+              </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-foreground line-clamp-2">{faq.question}</p>
                 <div className="flex items-center gap-1.5 mt-1 flex-wrap">
@@ -377,6 +392,7 @@ export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
   };
 
   const handleDelete = async (ids: string[]) => {
+    if (!window.confirm(`${ids.length} 件のFAQを削除します。よろしいですか？`)) return;
     await withLoading(async () => {
       if (ids.length === 1) {
         await deleteFaq(ids[0]);
@@ -384,6 +400,17 @@ export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
         await bulkDeleteFaqs(ids);
       }
       showToast(`${ids.length} 件削除しました`);
+      setSelected(new Set());
+      await onReload();
+    });
+  };
+
+  const handleBulkApprove = async (ids: string[]) => {
+    if (!window.confirm(`${ids.length} 件のFAQを推奨回答で一括確定します。よろしいですか？`)) return;
+    await withLoading(async () => {
+      const res = await bulkApproveFaqs(ids);
+      const skippedMsg = res.skipped.length ? `（${res.skipped.length} 件スキップ：回答未生成など）` : "";
+      showToast(`${res.approved} 件確定しました${skippedMsg}`);
       setSelected(new Set());
       await onReload();
     });
@@ -408,6 +435,7 @@ export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
       onSelect={handleSelect}
       onSelectAll={handleSelectAll}
       onDelete={handleDelete}
+      onBulkApprove={handleBulkApprove}
       onOpen={setActive}
     />
   );
