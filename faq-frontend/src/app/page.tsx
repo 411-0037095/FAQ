@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { Nav, type Tab } from "@/components/Nav";
 import { Toast } from "@/components/Toast";
@@ -31,6 +31,19 @@ export default function Home() {
     reload();
   }, [reload]);
 
+  // Always read the freshest FAQ from the store (status/answer may have changed
+  // since the workflow click). When the requested FAQ is gone, fall back to null.
+  const initialFaqForDetail = useMemo(
+    () => (workflowTarget ? faqs.find((f) => f.id === workflowTarget.id) ?? null : null),
+    [workflowTarget, faqs]
+  );
+
+  // Clear the workflow target whenever we leave the FAQ tab, so re-entering the
+  // tab later starts from the overview rather than re-opening the same detail.
+  useEffect(() => {
+    if (tab !== 1 && workflowTarget) setWorkflowTarget(null);
+  }, [tab, workflowTarget]);
+
   const handleWorkflowOpen = (faq: Faq) => {
     setWorkflowTarget(faq);
     setTab(1);
@@ -54,6 +67,7 @@ export default function Home() {
           <FaqView
             key={workflowTarget?.id ?? "list"}
             faqs={faqs}
+            initialFaq={initialFaqForDetail}
             onReload={reload}
             showToast={showToast}
             withLoading={withLoading}

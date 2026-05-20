@@ -290,6 +290,7 @@ export function IngestView({ transcripts, onReload, onDone, showToast, withLoadi
   };
 
   const handleDelete = async (id: string, name: string) => {
+    if (!window.confirm(`「${name}」を削除します。\nこのファイルから抽出された FAQ も併せて削除されます。\nよろしいですか？`)) return;
     await withLoading(async () => {
       const res = await deleteTranscript(id);
       setSelected((prev) => {

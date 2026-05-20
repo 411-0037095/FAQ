@@ -22,6 +22,7 @@ interface Props {
   onReload: () => Promise<void>;
   showToast: (msg: string, type?: "ok" | "err") => void;
   withLoading: <T>(fn: () => Promise<T>, message?: string) => Promise<T | undefined>;
+  initialFaq?: Faq | null;
 }
 
 // ── Status / Category Badges ──────────────────────────────────────────────────
@@ -692,8 +693,10 @@ function DetailPanel({
 
 // ── Main ─────────────────────────────────────────────────────────────────────
 
-export function FaqView({ faqs, onReload, showToast, withLoading }: Props) {
-  const [active, setActive] = useState<Faq | null>(null);
+export function FaqView({ faqs, onReload, showToast, withLoading, initialFaq }: Props) {
+  // initialFaq is consumed once on mount (FaqView is remounted via `key` when the
+  // operations dashboard requests a specific FAQ — see app/page.tsx).
+  const [active, setActive] = useState<Faq | null>(initialFaq ?? null);
   const [filterFileId, setFilterFileId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [exportOpen, setExportOpen] = useState(false);
