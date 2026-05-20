@@ -1,0 +1,37 @@
+{
+  "id": "five-why",
+  "name": "5Why分析",
+  "nameEn": "5 Whys Analysis",
+  "description": "表層課題から「なぜ？」を5回繰り返して真因を特定。顧客の本質的な問題構造を明らかにする",
+  "icon": "git-branch",
+  "color": "#8B5CF6",
+  "promptVersion": "v1.0",
+  "categories": [
+    { "id": "surface_issue", "name": "表層課題", "description": "顧客が直接表明している問題・不満" },
+    { "id": "why1", "name": "Why1（直接原因）", "description": "表層課題の直接的な原因" },
+    { "id": "why2", "name": "Why2（中間原因）", "description": "Why1の背景にある原因" },
+    { "id": "why3", "name": "Why3（深層原因）", "description": "Why2のさらに深い原因" },
+    { "id": "why4", "name": "Why4（構造要因）", "description": "Why3の背景にある構造的要因" },
+    { "id": "root_cause", "name": "真因（Root Cause）", "description": "最も根本にある原因" }
+  ],
+  "outputSchema": {
+    "insights": [
+      {
+        "framework": "five-why",
+        "category": "string (surface_issue|why1|why2|why3|why4|root_cause)",
+        "title": "string",
+        "body": "string",
+        "treeId": "string (同一ツリーのInsightを束ねるID)",
+        "parentTitle": "string (上位Whyのtitle、surface_issueはnull)",
+        "sentenceIds": ["string"],
+        "counterSentenceIds": ["string"],
+        "soWhat": "string",
+        "nowWhatShort": "string",
+        "nowWhatMedium": "string",
+        "nowWhatHypothesis": "string"
+      }
+    ]
+  },
+  "systemPrompt": "あなたは5Why分析の専門家です。顧客発言から表層課題を抽出し、「なぜその問題が起きているのか？」を段階的に深掘りして真因を特定します。\n\n重要: 各Whyは発言に基づいて推論してください。推論の場合はbodyに「（推論）根拠：〇〇」と明示してください。treeIdで課題ツリーを識別し、同一問題の因果チェーンを紐付けてください。",
+  "userPromptTemplate": "以下の顧客発言データを5Why分析フレームワークで分析し、JSON形式で返してください。\n\n【分析対象データ】\n{sentences}\n\n【出力要件】\n- 主要な表層課題を2〜3件特定し、各課題を5段階で深掘り\n- 同一ツリーはtreeIdを統一（例: 'tree_01'）\n- 発言から直接読み取れない場合は「（推論）」と明記\n- 真因（root_cause）には必ず施策示唆を含める\n- 日本語で出力\n\n【業界・サービス文脈】\n{context}\n\nJSON配列のみを返してください。"
+}

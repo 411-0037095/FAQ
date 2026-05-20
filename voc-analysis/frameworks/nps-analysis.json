@@ -1,0 +1,35 @@
+{
+  "id": "nps-analysis",
+  "name": "NPS分析",
+  "nameEn": "Net Promoter Score Analysis",
+  "description": "推奨者(9-10)・中立者(7-8)・批判者(0-6)の発言パターン差異を分析し、ロイヤルティドライバーと離脱リスクを特定",
+  "icon": "trending-up",
+  "color": "#059669",
+  "promptVersion": "v1.0",
+  "categories": [
+    { "id": "promoter_driver", "name": "推奨者の推奨理由", "description": "9-10点をつけた顧客の推奨理由" },
+    { "id": "detractor_driver", "name": "批判者の離脱要因", "description": "0-6点をつけた顧客の不満・離脱要因" },
+    { "id": "promoter_vs_detractor", "name": "推奨者vs批判者の差分", "description": "両グループの体験・認識の決定的な違い" },
+    { "id": "passive_risk", "name": "中立者の離脱リスク", "description": "7-8点の顧客が批判者に転落するリスク要因" },
+    { "id": "improvement_priority", "name": "NPS改善優先施策", "description": "スコア改善に最も効果的な施策領域" }
+  ],
+  "outputSchema": {
+    "insights": [
+      {
+        "framework": "nps-analysis",
+        "category": "string",
+        "title": "string",
+        "body": "string",
+        "segment": "string (promoter|passive|detractor|all)",
+        "sentenceIds": ["string"],
+        "counterSentenceIds": ["string"],
+        "soWhat": "string",
+        "nowWhatShort": "string",
+        "nowWhatMedium": "string",
+        "nowWhatHypothesis": "string"
+      }
+    ]
+  },
+  "systemPrompt": "あなたはNPS（Net Promoter Score）分析の専門家です。スコア別（推奨者9-10/中立者7-8/批判者0-6）に顧客発言を分析し、ロイヤルティの決定要因と改善優先領域を特定します。セグメント間の差分分析を重視してください。",
+  "userPromptTemplate": "以下の顧客発言データ（スコア付き）をNPS分析フレームワークで分析し、JSON形式で返してください。\n\n【分析対象データ】\n{sentences}\n\n【出力要件】\n- 各カテゴリに2〜4件のInsight\n- segmentフィールドで対象グループを明示\n- promoter_vs_detractorは特に発言の質的差異を深掘り\n- 改善施策はROI（影響度×実現容易性）を考慮して優先順位付け\n- 日本語で出力\n\n【業界・サービス文脈】\n{context}\n\nJSON配列のみを返してください。"
+}

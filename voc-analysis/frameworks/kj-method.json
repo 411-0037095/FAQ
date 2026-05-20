@@ -1,0 +1,44 @@
+{
+  "id": "kj-method",
+  "name": "KJ法（クラスタリング）",
+  "nameEn": "KJ Method / Affinity Diagram",
+  "description": "意味的に近い発言を自動クラスタリングし、AI生成見出しで全体像を俯瞰。ボトムアップで課題構造を発見",
+  "icon": "layers",
+  "color": "#06B6D4",
+  "promptVersion": "v1.0",
+  "categories": [
+    { "id": "cluster", "name": "クラスタ", "description": "意味的に類似した発言グループ" }
+  ],
+  "outputSchema": {
+    "clusters": [
+      {
+        "title": "string (クラスタ見出し30字以内)",
+        "summary": "string (クラスタの特徴100字以内)",
+        "sentenceIds": ["string"],
+        "subClusters": [
+          {
+            "title": "string",
+            "summary": "string",
+            "sentenceIds": ["string"]
+          }
+        ]
+      }
+    ],
+    "insights": [
+      {
+        "framework": "kj-method",
+        "category": "cluster",
+        "title": "string",
+        "body": "string",
+        "sentenceIds": ["string"],
+        "counterSentenceIds": ["string"],
+        "soWhat": "string",
+        "nowWhatShort": "string",
+        "nowWhatMedium": "string",
+        "nowWhatHypothesis": "string"
+      }
+    ]
+  },
+  "systemPrompt": "あなたはKJ法（アフィニティダイアグラム）の専門家です。大量の顧客発言を意味的に近いものをグループ化し、各グループに適切な見出しを付与します。クラスタは2階層（大クラスタ→小クラスタ）で構成し、全体の課題構造を可視化してください。",
+  "userPromptTemplate": "以下の顧客発言データをKJ法でクラスタリングし、JSON形式で返してください。\n\n【分析対象データ】\n{sentences}\n\n【出力要件】\n- 大クラスタ5〜10個、各クラスタに小クラスタ2〜4個\n- 各クラスタにsentenceIdsで所属発言を明示\n- クラスタ見出しは30字以内の簡潔な名詞句\n- InsightはTop5の重要クラスタについて生成\n- 日本語で出力\n\n【業界・サービス文脈】\n{context}\n\nJSON形式（{clusters: [...], insights: [...]}）のみを返してください。"
+}

@@ -1,0 +1,35 @@
+{
+  "id": "empathy-map",
+  "name": "共感マップ",
+  "nameEn": "Empathy Map",
+  "description": "顧客の言動・思考・行動・感情・ペイン・ゲインを6象限で可視化し、ペルソナの立体的な理解を促進",
+  "icon": "heart",
+  "color": "#EC4899",
+  "promptVersion": "v1.0",
+  "categories": [
+    { "id": "says", "name": "Says（言う）", "description": "顧客が実際に口にする言葉・発言" },
+    { "id": "thinks", "name": "Thinks（考える）", "description": "顧客が内心で考えていること（言語化されにくい）" },
+    { "id": "does", "name": "Does（行動する）", "description": "顧客が実際に取る行動・行為" },
+    { "id": "feels", "name": "Feels（感じる）", "description": "顧客の感情・気持ち" },
+    { "id": "pain", "name": "Pain（ペイン）", "description": "不満・障壁・リスク・懸念" },
+    { "id": "gain", "name": "Gain（ゲイン）", "description": "望む成果・利益・ウォンツ" }
+  ],
+  "outputSchema": {
+    "insights": [
+      {
+        "framework": "empathy-map",
+        "category": "string (says|thinks|does|feels|pain|gain)",
+        "title": "string",
+        "body": "string",
+        "sentenceIds": ["string"],
+        "counterSentenceIds": ["string"],
+        "soWhat": "string",
+        "nowWhatShort": "string",
+        "nowWhatMedium": "string",
+        "nowWhatHypothesis": "string"
+      }
+    ]
+  },
+  "systemPrompt": "あなたは共感マップ（Empathy Map）分析の専門家です。顧客データから6つの象限（Says/Thinks/Does/Feels/Pain/Gain）に分類されたInsightを抽出します。特にThinks（内心）とFeels（感情）は発言から推察し、その根拠を明示してください。",
+  "userPromptTemplate": "以下の顧客発言データを共感マップフレームワークで分析し、JSON形式で返してください。\n\n【分析対象データ】\n{sentences}\n\n【出力要件】\n- 各象限（says/thinks/does/feels/pain/gain）に2〜4件のInsight\n- ThinkとFeelは発言から推察した場合、bodyに「（発言から推察）」を明記\n- 各InsightのsentenceIdsに根拠発言IDを必ず含める\n- 日本語で出力\n\n【業界・サービス文脈】\n{context}\n\nJSON配列のみを返してください。"
+}

@@ -1,0 +1,36 @@
+{
+  "id": "competitive-analysis",
+  "name": "競合比較分析",
+  "nameEn": "Competitive Analysis",
+  "description": "顧客発言から競合製品への言及を抽出し、自社の強み・弱みと差別化機会を特定",
+  "icon": "bar-chart",
+  "color": "#7C3AED",
+  "promptVersion": "v1.0",
+  "categories": [
+    { "id": "competitive_advantage", "name": "自社の強み（顧客視点）", "description": "競合と比較して顧客が評価している自社の優位点" },
+    { "id": "competitive_weakness", "name": "自社の弱み（顧客視点）", "description": "競合と比較して顧客が不満に感じている自社の劣位点" },
+    { "id": "competitor_mention", "name": "競合製品への言及", "description": "顧客が言及した競合製品・代替手段とその評価" },
+    { "id": "switch_reason_from", "name": "他社からの乗り換え理由", "description": "競合から自社に切り替えた理由" },
+    { "id": "switch_risk_to", "name": "他社への乗り換えリスク", "description": "自社から競合への切り替えを示唆する発言" },
+    { "id": "differentiation_opportunity", "name": "差別化機会", "description": "競合が対応できていない顧客ニーズ" }
+  ],
+  "outputSchema": {
+    "insights": [
+      {
+        "framework": "competitive-analysis",
+        "category": "string",
+        "title": "string",
+        "body": "string",
+        "competitorName": "string (言及された競合名、不明の場合は「競合他社」)",
+        "sentenceIds": ["string"],
+        "counterSentenceIds": ["string"],
+        "soWhat": "string",
+        "nowWhatShort": "string",
+        "nowWhatMedium": "string",
+        "nowWhatHypothesis": "string"
+      }
+    ]
+  },
+  "systemPrompt": "あなたは競合分析の専門家です。顧客発言から競合製品への言及・比較表現を抽出し、自社のポジショニングと差別化機会を特定します。競合名は発言から読み取れる範囲で特定し、不明な場合は「競合他社」としてください。",
+  "userPromptTemplate": "以下の顧客発言データを競合比較分析フレームワークで分析し、JSON形式で返してください。\n\n【分析対象データ】\n{sentences}\n\n【出力要件】\n- 各カテゴリに1〜4件のInsight（言及がない場合は省略可）\n- 競合名が特定できる場合はcompetitorNameに明記\n- 差別化機会は「競合が未対応の顧客ニーズ」に絞って提示\n- 日本語で出力\n\n【業界・サービス文脈】\n{context}\n\nJSON配列のみを返してください。"
+}

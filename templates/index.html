@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voice Analytics AI — 顧客・社内の声 分析ツール</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --primary: #1a2f5e;
+  --accent: #2563eb;
+  --accent2: #0ea5e9;
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --bg: #f0f4f8;
+  --card: #ffffff;
+  --text: #1e293b;
+  --muted: #64748b;
+  --border: #e2e8f0;
+}
+* { box-sizing: border-box; }
+body { font-family: "Hiragino Kana Gothic Pro", "Meiryo", "Yu Gothic", sans-serif; background: var(--bg); color: var(--text); }
+
+/* ── Header ── */
+.site-header {
+  background: linear-gradient(135deg, var(--primary) 0%, #2d4a8a 100%);
+  color: #fff; padding: 18px 32px;
+  display: flex; align-items: center; gap: 14px;
+  box-shadow: 0 2px 12px rgba(0,0,0,.25);
+}
+.site-header .logo { font-size: 1.5rem; font-weight: 800; letter-spacing: -.5px; }
+.site-header .tagline { font-size: .8rem; opacity: .75; margin-top: 2px; }
+.badge-ai { background: var(--accent2); color: #fff; font-size: .65rem; padding: 2px 8px; border-radius: 99px; font-weight: 700; letter-spacing: 1px; }
+
+/* ── Upload card ── */
+.upload-card { background: var(--card); border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,.07); padding: 36px 40px; }
+.drop-zone {
+  border: 2.5px dashed #94a3b8; border-radius: 12px; padding: 56px 24px;
+  text-align: center; cursor: pointer; transition: all .2s;
+  background: #f8faff;
+}
+.drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: #eff6ff; }
+.drop-zone .icon { font-size: 2.8rem; color: #94a3b8; }
+.drop-zone.drag-over .icon { color: var(--accent); }
+.drop-zone .label { font-size: 1rem; color: var(--muted); margin-top: 10px; }
+.drop-zone .sub { font-size: .78rem; color: #94a3b8; margin-top: 4px; }
+
+/* ── File preview ── */
+.preview-wrap { overflow-x: auto; max-height: 220px; }
+.preview-wrap table { font-size: .75rem; }
+.preview-wrap thead { position: sticky; top: 0; background: #1e3a5f; color: #fff; }
+
+/* ── Progress ── */
+.progress-card { background: var(--card); border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,.07); padding: 32px 40px; }
+.step-list { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+.step-item { display: flex; align-items: center; gap: 12px; font-size: .9rem; color: var(--muted); }
+.step-item.active { color: var(--accent); font-weight: 600; }
+.step-item.done { color: var(--success); }
+.step-icon { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: .85rem; flex-shrink: 0; }
+.step-item .step-icon { background: #e2e8f0; color: #94a3b8; }
+.step-item.active .step-icon { background: #dbeafe; color: var(--accent); }
+.step-item.done .step-icon { background: #d1fae5; color: var(--success); }
+.pulse { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ── Report ── */
+#report-section { display: none; }
+.report-header {
+  background: linear-gradient(135deg, var(--primary) 0%, #2d4a8a 100%);
+  color: #fff; border-radius: 16px; padding: 32px 40px; margin-bottom: 28px;
+}
+.report-header .score-badge {
+  width: 72px; height: 72px; border-radius: 50%;
+  background: rgba(255,255,255,.15); border: 3px solid rgba(255,255,255,.4);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.8rem; font-weight: 800; flex-shrink: 0;
+}
+.section-card { background: var(--card); border-radius: 14px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 28px 32px; margin-bottom: 24px; }
+.section-title { font-size: 1.05rem; font-weight: 800; color: var(--primary); display: flex; align-items: center; gap: 8px; margin-bottom: 20px; }
+.section-title .icon-wrap { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+
+/* Sentiment */
+.sentiment-bar { height: 14px; border-radius: 99px; overflow: hidden; display: flex; }
+.sentiment-bar .seg-pos { background: var(--success); }
+.sentiment-bar .seg-neu { background: #94a3b8; }
+.sentiment-bar .seg-neg { background: var(--danger); }
+
+/* Cluster cards */
+.cluster-card {
+  border: 1.5px solid var(--border); border-radius: 10px; padding: 16px 18px;
+  margin-bottom: 12px; border-left: 4px solid var(--accent);
+}
+.score-dots span {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  background: #e2e8f0; margin-right: 3px;
+}
+.score-dots span.filled { background: var(--accent); }
+
+/* Priority matrix */
+.priority-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+  background: var(--border); border-radius: 10px; overflow: hidden;
+  border: 1px solid var(--border);
+}
+.priority-quadrant { background: var(--card); padding: 14px 16px; min-height: 120px; }
+.priority-quadrant.q1 { background: #fef2f2; }
+.priority-quadrant.q2 { background: #fff7ed; }
+.priority-quadrant.q3 { background: #f0fdf4; }
+.priority-quadrant.q4 { background: #f8faff; }
+.q-label { font-size: .72rem; font-weight: 700; color: var(--muted); margin-bottom: 8px; display: flex; align-items: center; gap: 4px; }
+.q-item { font-size: .78rem; background: rgba(255,255,255,.8); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; border: 1px solid var(--border); }
+
+/* Why-why */
+.why-tree { padding: 0; }
+.why-tree .why-row { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--border); }
+.why-tree .why-row:last-child { border-bottom: none; }
+.why-badge { font-size: .68rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; flex-shrink: 0; white-space: nowrap; margin-top: 2px; }
+.why-badge.w1 { background: #fee2e2; color: #991b1b; }
+.why-badge.w2 { background: #fef3c7; color: #92400e; }
+.why-badge.w3 { background: #e0f2fe; color: #0c4a6e; }
+.why-badge.root { background: #1a2f5e; color: #fff; }
+.why-badge.cat { background: #f1f5f9; color: #475569; }
+.root-cause-accordion .accordion-button { font-size: .88rem; font-weight: 700; padding: 12px 16px; }
+.root-cause-accordion .accordion-body { padding: 12px 16px; }
+
+/* Action table */
+.impact-effort-tag { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: .72rem; font-weight: 700; }
+.tag-high { background: #fee2e2; color: #dc2626; }
+.tag-mid { background: #fef3c7; color: #d97706; }
+.tag-low { background: #d1fae5; color: #059669; }
+.tag-now { background: #1a2f5e; color: #fff; }
+.tag-short { background: #2563eb; color: #fff; }
+.tag-mid-t { background: #0ea5e9; color: #fff; }
+.tag-long { background: #94a3b8; color: #fff; }
+
+/* Roadmap */
+.roadmap-lane { border-left: 3px solid; padding-left: 20px; margin-bottom: 24px; }
+.roadmap-lane.now { border-color: var(--danger); }
+.roadmap-lane.short { border-color: var(--warning); }
+.roadmap-lane.mid { border-color: var(--accent); }
+.roadmap-lane.long { border-color: var(--muted); }
+.roadmap-lane .lane-title { font-size: .75rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+.roadmap-lane.now .lane-title { color: var(--danger); }
+.roadmap-lane.short .lane-title { color: var(--warning); }
+.roadmap-lane.mid .lane-title { color: var(--accent); }
+.roadmap-lane.long .lane-title { color: var(--muted); }
+.roadmap-item { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; margin-bottom: 6px; font-size: .85rem; display: flex; align-items: center; gap: 8px; }
+
+/* print */
+@media print {
+  .site-header, #upload-section, #progress-section, .no-print { display: none !important; }
+  #report-section { display: block !important; }
+  .section-card { box-shadow: none; border: 1px solid #ccc; page-break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header class="site-header">
+  <div>
+    <div class="logo"><i class="bi bi-waveform-path-ecg me-2"></i>Voice Analytics AI</div>
+    <div class="tagline">顧客・社内の声データをAIがコンサルフレームワークで分析し、課題〜施策を自動レポート化</div>
+  </div>
+  <span class="badge-ai ms-auto">AI Powered</span>
+</header>
+
+<div class="container-xl" style="max-width:1100px; padding: 32px 20px;">
+
+  <!-- ── Upload Section ── -->
+  <div id="upload-section">
+    <div class="upload-card">
+      <h5 class="fw-bold mb-1" style="color:var(--primary)"><i class="bi bi-cloud-upload me-2"></i>データをアップロード</h5>
+      <p class="text-muted mb-4" style="font-size:.85rem">問合せログ・アンケート・口コミ・社内フィードバックなど、CSV / Excel ファイルに対応</p>
+
+      <!-- Drop zone -->
+      <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" style="display:none">
+        <div class="icon"><i class="bi bi-file-earmark-spreadsheet"></i></div>
+        <div class="label">クリック または ドラッグ＆ドロップ</div>
+        <div class="sub">対応形式: CSV (.csv) / Excel (.xlsx, .xls) ・最大 10MB</div>
+      </div>
+
+      <!-- File info -->
+      <div id="fileInfo" class="mt-3" style="display:none">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <i class="bi bi-file-earmark-check text-success fs-5"></i>
+          <span id="fileName" class="fw-semibold"></span>
+          <span id="fileSize" class="text-muted" style="font-size:.8rem"></span>
+          <button class="btn btn-sm btn-outline-secondary ms-auto" onclick="resetFile()">変更</button>
+        </div>
+        <div id="previewWrap" class="preview-wrap"></div>
+      </div>
+
+      <!-- Sample data button -->
+      <div class="mt-3 d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-outline-secondary" onclick="loadSample()">
+          <i class="bi bi-database me-1"></i>サンプルデータで試す
+        </button>
+        <span class="text-muted" style="font-size:.75rem">※ ECサイトのカスタマーサポートログサンプル</span>
+      </div>
+
+      <hr class="my-4">
+
+      <!-- API key -->
+      <div class="mb-4">
+        <label class="form-label fw-semibold" style="font-size:.9rem">
+          <i class="bi bi-key me-1"></i>Anthropic APIキー
+        </label>
+        <div class="input-group">
+          <input type="password" class="form-control" id="apiKey" placeholder="sk-ant-..." style="font-family:monospace">
+          <button class="btn btn-outline-secondary" type="button" onclick="toggleApiKey()">
+            <i class="bi bi-eye" id="eyeIcon"></i>
+          </button>
+        </div>
+        <div class="form-text">APIキーはサーバーに保存されません。<a href="https://console.anthropic.com" target="_blank">Anthropic Console</a>で取得できます。</div>
+      </div>
+
+      <!-- Analyze button -->
+      <button class="btn btn-primary w-100 py-3" id="analyzeBtn" onclick="startAnalysis()" style="font-size:1rem; font-weight:700; border-radius:10px; background: linear-gradient(135deg,#1a2f5e,#2563eb); border:none;">
+        <i class="bi bi-cpu me-2"></i>AI分析を開始する
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Progress Section ── -->
+  <div id="progress-section" style="display:none">
+    <div class="progress-card text-center">
+      <div class="spinner-border text-primary mb-3" style="width:3rem;height:3rem;" role="status"></div>
+      <h5 class="fw-bold mb-1" style="color:var(--primary)">AIが分析中です...</h5>
+      <p class="text-muted mb-0" style="font-size:.85rem">コンサルティングフレームワークで課題を構造化しています。30〜60秒ほどお待ちください。</p>
+      <div class="step-list mx-auto mt-4" style="max-width:360px; text-align:left">
+        <div class="step-item" id="step1">
+          <div class="step-icon"><i class="bi bi-table"></i></div>
+          <span>データ読み込み・前処理</span>
+        </div>
+        <div class="step-item" id="step2">
+          <div class="step-icon"><i class="bi bi-diagram-3"></i></div>
+          <span>KJ法による課題クラスタリング</span>
+        </div>
+        <div class="step-item" id="step3">
+          <div class="step-icon"><i class="bi bi-grid-3x3"></i></div>
+          <span>重要度×緊急度マトリクス分析</span>
+        </div>
+        <div class="step-item" id="step4">
+          <div class="step-icon"><i class="bi bi-arrow-repeat"></i></div>
+          <span>Why-Why根本原因分析</span>
+        </div>
+        <div class="step-item" id="step5">
+          <div class="step-icon"><i class="bi bi-lightning-charge"></i></div>
+          <span>施策提案・ロードマップ生成</span>
+        </div>
+      </div>
+      <div class="progress mt-4" style="height:6px; border-radius:99px">
+        <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" id="progressBar" style="width:0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Report Section ── -->
+  <div id="report-section">
+    <!-- Toolbar -->
+    <div class="d-flex align-items-center justify-content-between mb-4 no-print">
+      <div>
+        <h5 class="fw-bold mb-0" style="color:var(--primary)"><i class="bi bi-file-earmark-bar-graph me-2"></i>分析レポート</h5>
+        <span class="text-muted" style="font-size:.82rem" id="reportMeta"></span>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>印刷/PDF保存</button>
+        <button class="btn btn-outline-primary btn-sm" onclick="resetAll()"><i class="bi bi-arrow-repeat me-1"></i>新規分析</button>
+      </div>
+    </div>
+
+    <!-- 1. Executive Summary -->
+    <div class="report-header" id="execSummary">
+      <div class="d-flex align-items-start gap-4">
+        <div class="score-badge" id="healthScore">—</div>
+        <div class="flex-grow-1">
+          <div style="font-size:.78rem;opacity:.7;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Executive Summary</div>
+          <div id="oneLiner" style="font-size:1.25rem;font-weight:700;margin-bottom:16px"></div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div style="font-size:.72rem;opacity:.7;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">主要発見事項</div>
+              <ul id="keyFindings" style="font-size:.88rem;padding-left:1.2rem;margin:0"></ul>
+            </div>
+            <div class="col-md-6">
+              <div style="font-size:.72rem;opacity:.7;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">緊急対応が必要な事項</div>
+              <ul id="urgentIssues" style="font-size:.88rem;padding-left:1.2rem;margin:0"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Data Overview -->
+    <div class="section-card">
+      <div class="section-title">
+        <div class="icon-wrap" style="background:#dbeafe"><i class="bi bi-bar-chart-fill" style="color:#2563eb"></i></div>
+        データ概要
+      </div>
+      <div class="row g-4 align-items-center">
+        <div class="col-md-4">
+          <div class="text-center">
+            <div id="sentimentChart" style="max-width:200px;margin:0 auto">
+              <canvas id="sentimentCanvas" width="200" height="200"></canvas>
+            </div>
+            <div class="mt-2" style="font-size:.78rem">
+              <span class="me-2"><span style="color:var(--success)">●</span> ポジティブ <b id="posVal"></b>%</span>
+              <span class="me-2"><span style="color:#94a3b8">●</span> ニュートラル <b id="neuVal"></b>%</span>
+              <span><span style="color:var(--danger)">●</span> ネガティブ <b id="negVal"></b>%</span>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-8">
+          <div class="mb-3">
+            <span class="fw-bold" style="font-size:2rem;color:var(--primary)" id="totalCount"></span>
+            <span class="text-muted ms-1">件のデータを分析</span>
+          </div>
+          <div class="mb-3">
+            <div style="font-size:.78rem;font-weight:700;color:var(--muted);margin-bottom:6px">主要テーマ</div>
+            <div id="mainThemes"></div>
+          </div>
+          <div>
+            <div style="font-size:.78rem;font-weight:700;color:var(--muted);margin-bottom:8px">カテゴリ分布</div>
+            <canvas id="categoryCanvas" height="80"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Issue Clusters -->
+    <div class="section-card">
+      <div class="section-title">
+        <div class="icon-wrap" style="background:#fef3c7"><i class="bi bi-collection-fill" style="color:#d97706"></i></div>
+        課題クラスタリング（KJ法）
+      </div>
+      <div id="clusterList"></div>
+    </div>
+
+    <!-- 4. Priority Matrix -->
+    <div class="section-card">
+      <div class="section-title">
+        <div class="icon-wrap" style="background:#fee2e2"><i class="bi bi-grid-3x3-gap-fill" style="color:#dc2626"></i></div>
+        優先度マトリクス（重要度 × 緊急度）
+      </div>
+      <div class="row g-2 mb-2" style="font-size:.72rem;font-weight:700;color:var(--muted);text-align:center">
+        <div class="col-6 offset-6 d-flex" style="gap:1px">
+          <div class="col-6 text-center">緊急度：高</div>
+          <div class="col-6 text-center">緊急度：低</div>
+        </div>
+      </div>
+      <div class="d-flex" style="gap:4px">
+        <div style="writing-mode:vertical-rl;font-size:.7rem;font-weight:700;color:var(--muted);text-align:center;padding:0 6px">重要度：高↑</div>
+        <div class="priority-grid flex-grow-1" id="priorityMatrix">
+          <div class="priority-quadrant q1">
+            <div class="q-label"><span>🔴</span> 最優先（重要×緊急）</div>
+            <div id="quad1"></div>
+          </div>
+          <div class="priority-quadrant q2">
+            <div class="q-label"><span>🟠</span> 計画的対応（重要・非緊急）</div>
+            <div id="quad2"></div>
+          </div>
+          <div class="priority-quadrant q3">
+            <div class="q-label"><span>🟡</span> 迅速対応（緊急・低重要）</div>
+            <div id="quad3"></div>
+          </div>
+          <div class="priority-quadrant q4">
+            <div class="q-label"><span>🟢</span> 低優先</div>
+            <div id="quad4"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. Root Cause Analysis -->
+    <div class="section-card">
+      <div class="section-title">
+        <div class="icon-wrap" style="background:#f0fdf4"><i class="bi bi-arrow-down-circle-fill" style="color:#059669"></i></div>
+        根本原因分析（Why-Why分析）
+      </div>
+      <div class="accordion root-cause-accordion" id="whyAccordion"></div>
+    </div>
+
+    <!-- 6. Action Recommendations -->
+    <div class="section-card">
+      <div class="section-title">
+        <div class="icon-wrap" style="background:#ede9fe"><i class="bi bi-lightning-charge-fill" style="color:#7c3aed"></i></div>
+        施策提案（Impact / Effort マトリクス）
+      </div>
+      <div class="row g-3 mb-4">
+        <div class="col-md-5">
+          <canvas id="impactEffortCanvas" height="220"></canvas>
+        </div>
+        <div class="col-md-7">
+          <div style="font-size:.75rem;color:var(--muted);margin-bottom:8px">
+            <span class="impact-effort-tag tag-high me-1">Impact高</span>
+            <span class="impact-effort-tag tag-mid me-1">Impact中</span>
+            <span class="impact-effort-tag tag-low">Impact低</span>
+            の順に表示
+          </div>
+          <div id="actionTable"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 7. Roadmap -->
+    <div class="section-card">
+      <div class="section-title">
+        <div class="icon-wrap" style="background:#f0f9ff"><i class="bi bi-calendar3-event-fill" style="color:#0ea5e9"></i></div>
+        実行ロードマップ
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="roadmap-lane now">
+            <div class="lane-title">🔴 即時対応（1週間以内）</div>
+            <div id="roadmapNow"></div>
+          </div>
+          <div class="roadmap-lane short">
+            <div class="lane-title">🟠 短期（1ヶ月以内）</div>
+            <div id="roadmapShort"></div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="roadmap-lane mid">
+            <div class="lane-title">🔵 中期（3ヶ月以内）</div>
+            <div id="roadmapMid"></div>
+          </div>
+          <div class="roadmap-lane long">
+            <div class="lane-title">⚪ 長期（6ヶ月以上）</div>
+            <div id="roadmapLong"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /report-section -->
+</div><!-- /container -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ── State ──
+let selectedFile = null;
+let sentimentChart = null;
+let categoryChart = null;
+let ieChart = null;
+
+// ── Sample CSV ──
+const SAMPLE_CSV = `日付,カテゴリ,チャネル,評価,コメント
+2024-01-05,配送,メール,2,注文してから1週間経っても届かない。追跡番号も機能せず、どこにあるのか全くわからない状態です。
+2024-01-06,商品品質,電話,1,届いた商品が破損していた。梱包が非常に雑で、同じ失敗を繰り返さないでほしい。
+2024-01-07,返品・交換,Web,3,返品手続きが複雑すぎる。フォームが分かりづらく3回も入力し直した。もっとシンプルにしてほしい。
+2024-01-08,配送,メール,1,配送予定日に届かず、連絡もなし。仕事の都合で在宅したのに無駄になった。
+2024-01-09,商品品質,電話,2,色が写真と全然違う。もっとリアルな写真を掲載してほしい。
+2024-01-10,カスタマーサポート,電話,5,担当の方がとても親切で迅速に対応してくれた。また利用したい。
+2024-01-11,配送,Web,2,送料が高い。他社と比較すると割高に感じる。
+2024-01-12,商品品質,SNS,4,品質は良いが少し値段が高め。セールの時に買えてよかった。
+2024-01-13,返品・交換,電話,1,交換対応に2週間もかかった。その間に使えず非常に困った。
+2024-01-14,Webサイト,Web,3,検索機能が使いにくい。欲しい商品がなかなか見つからない。
+2024-01-15,配送,メール,1,同じ注文が2回届いた。在庫管理に問題があるのでは？
+2024-01-16,カスタマーサポート,電話,2,電話がなかなかつながらない。30分以上待たされた。
+2024-01-17,商品品質,Web,5,素材がとても良く、長持ちしそう。説明通りの商品でした。
+2024-01-18,Webサイト,Web,2,スマホで見ると表示が崩れる場面がある。改善してほしい。
+2024-01-19,配送,メール,3,配送は少し遅かったが、梱包は丁寧だった。
+2024-01-20,返品・交換,電話,1,返品ポリシーが不明瞭。購入前にもっと分かりやすく表示してほしい。
+2024-01-21,カスタマーサポート,SNS,4,チャットサポートが素早く対応してくれた。便利です。
+2024-01-22,配送,Web,1,置き配の場所が指定と違った。何度も同じことが起きている。
+2024-01-23,商品品質,電話,2,サイズ表記が実物と異なる。海外規格の説明が不足している。
+2024-01-24,Webサイト,Web,3,カートに商品を入れたままにすると消えてしまう。バグ？
+2024-01-25,カスタマーサポート,メール,1,問い合わせへの返信が5日後。もっと迅速に対応してほしい。
+2024-01-26,配送,電話,4,急ぎでお願いしたら翌日届いた。対応が良かった。
+2024-01-27,商品品質,Web,1,商品説明に記載のない傷があった。品質チェックを強化してほしい。
+2024-01-28,返品・交換,メール,3,返金処理は早かったが、返品送料が自己負担なのは改善してほしい。
+2024-01-29,Webサイト,Web,2,ポイントの使い方が複雑でよくわからない。
+2024-01-30,配送,メール,1,追跡情報が「配達完了」なのに届いていない。誤配？
+2024-02-01,カスタマーサポート,電話,5,返品対応を丁寧にしてもらえた。信頼できるショップです。
+2024-02-02,商品品質,SNS,2,縫製が雑で購入後すぐに糸がほつれた。品質管理を見直してほしい。
+2024-02-03,Webサイト,Web,3,レビューが少なくて購入判断が難しかった。
+2024-02-04,配送,メール,2,再配達の連絡が来ず、気づいたら荷物が返送されていた。
+2024-02-05,返品・交換,電話,2,交換品を送ってもらえたが、また品質に問題があった。根本的な改善を希望。`;
+
+function loadSample() {
+  const blob = new Blob([SAMPLE_CSV], { type: 'text/csv;charset=utf-8;' });
+  const file = new File([blob], 'sample_customer_voice.csv', { type: 'text/csv' });
+  handleFile(file);
+}
+
+// ── File handling ──
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+function handleFile(file) {
+  selectedFile = file;
+  document.getElementById('fileName').textContent = file.name;
+  document.getElementById('fileSize').textContent = `(${(file.size / 1024).toFixed(1)} KB)`;
+  document.getElementById('fileInfo').style.display = 'block';
+  document.getElementById('dropZone').style.display = 'none';
+
+  // Preview
+  const reader = new FileReader();
+  reader.onload = e => {
+    const text = e.target.result;
+    const lines = text.trim().split('\n').slice(0, 6);
+    if (lines.length > 0) {
+      const headers = lines[0].split(',');
+      let html = '<table class="table table-sm table-bordered mb-0"><thead><tr>';
+      headers.forEach(h => html += `<th>${escHtml(h.replace(/"/g,'').trim())}</th>`);
+      html += '</tr></thead><tbody>';
+      lines.slice(1).forEach(row => {
+        const cols = row.split(',');
+        html += '<tr>' + cols.map(c => `<td>${escHtml(c.replace(/"/g,'').trim())}</td>`).join('') + '</tr>';
+      });
+      html += '</tbody></table>';
+      document.getElementById('previewWrap').innerHTML = html;
+    }
+  };
+  if (file.name.endsWith('.csv')) reader.readAsText(file, 'UTF-8');
+  else document.getElementById('previewWrap').innerHTML = '<div class="text-muted p-2" style="font-size:.8rem">Excelファイルのプレビューは分析後に確認できます</div>';
+}
+
+function resetFile() {
+  selectedFile = null;
+  fileInput.value = '';
+  document.getElementById('fileInfo').style.display = 'none';
+  document.getElementById('dropZone').style.display = '';
+  document.getElementById('previewWrap').innerHTML = '';
+}
+
+function resetAll() {
+  resetFile();
+  document.getElementById('upload-section').style.display = '';
+  document.getElementById('progress-section').style.display = 'none';
+  document.getElementById('report-section').style.display = 'none';
+}
+
+// ── API key toggle ──
+function toggleApiKey() {
+  const inp = document.getElementById('apiKey');
+  const icon = document.getElementById('eyeIcon');
+  if (inp.type === 'password') { inp.type = 'text'; icon.className = 'bi bi-eye-slash'; }
+  else { inp.type = 'password'; icon.className = 'bi bi-eye'; }
+}
+
+// ── Analysis ──
+async function startAnalysis() {
+  if (!selectedFile) { alert('ファイルを選択してください'); return; }
+  const apiKey = document.getElementById('apiKey').value.trim();
+  if (!apiKey) { alert('Anthropic APIキーを入力してください'); return; }
+
+  document.getElementById('upload-section').style.display = 'none';
+  document.getElementById('progress-section').style.display = '';
+
+  // Animate steps
+  const stepTimes = [500, 2000, 6000, 12000, 20000];
+  stepTimes.forEach((t, i) => {
+    setTimeout(() => setStep(i + 1, 'active'), t);
+    setTimeout(() => setStep(i + 1, 'done'), t + 1800);
+  });
+
+  // Progress bar animation
+  let pct = 0;
+  const pbInterval = setInterval(() => {
+    pct = Math.min(pct + 1.2, 90);
+    document.getElementById('progressBar').style.width = pct + '%';
+  }, 800);
+
+  const formData = new FormData();
+  formData.append('file', selectedFile);
+  formData.append('api_key', apiKey);
+
+  try {
+    const response = await fetch('/analyze', { method: 'POST', body: formData });
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.error || 'サーバーエラー');
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const raw = line.slice(6).trim();
+        if (!raw) continue;
+        try {
+          const msg = JSON.parse(raw);
+          if (msg.type === 'complete') {
+            clearInterval(pbInterval);
+            document.getElementById('progressBar').style.width = '100%';
+            setTimeout(() => {
+              document.getElementById('progress-section').style.display = 'none';
+              renderReport(msg.report, msg.rows, msg.columns);
+            }, 600);
+          } else if (msg.type === 'error') {
+            clearInterval(pbInterval);
+            document.getElementById('progress-section').style.display = 'none';
+            document.getElementById('upload-section').style.display = '';
+            alert('エラー: ' + msg.message);
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (e) {
+    clearInterval(pbInterval);
+    document.getElementById('progress-section').style.display = 'none';
+    document.getElementById('upload-section').style.display = '';
+    alert('エラー: ' + e.message);
+  }
+}
+
+function setStep(n, state) {
+  const el = document.getElementById('step' + n);
+  if (!el) return;
+  el.className = 'step-item ' + state;
+  const icon = el.querySelector('.step-icon i');
+  if (state === 'done') icon.className = 'bi bi-check-lg';
+  else if (state === 'active') icon.className = icon.className + ' pulse';
+}
+
+// ── Render Report ──
+function renderReport(r, rows, cols) {
+  document.getElementById('report-section').style.display = 'block';
+  document.getElementById('reportMeta').textContent =
+    `分析ファイル: ${selectedFile ? selectedFile.name : ''} ／ ${rows}件 ／ カラム: ${(cols||[]).join(', ')}`;
+
+  renderExecSummary(r.executive_summary);
+  renderDataOverview(r.data_overview);
+  renderClusters(r.issue_clusters);
+  renderPriorityMatrix(r.priority_matrix);
+  renderRootCause(r.root_cause_analysis);
+  renderActions(r.action_recommendations);
+  renderRoadmap(r.roadmap);
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderExecSummary(s) {
+  const score = s.overall_health_score || '—';
+  document.getElementById('healthScore').textContent = score;
+  const scoreEl = document.getElementById('healthScore');
+  if (score >= 7) scoreEl.style.borderColor = '#4ade80';
+  else if (score >= 4) scoreEl.style.borderColor = '#fbbf24';
+  else scoreEl.style.borderColor = '#f87171';
+
+  document.getElementById('oneLiner').textContent = s.one_line_summary || '';
+
+  const kf = document.getElementById('keyFindings');
+  kf.innerHTML = (s.key_findings || []).map(f => `<li>${escHtml(f)}</li>`).join('');
+  const ui = document.getElementById('urgentIssues');
+  ui.innerHTML = (s.urgent_issues || []).map(f => `<li>${escHtml(f)}</li>`).join('');
+}
+
+function renderDataOverview(d) {
+  document.getElementById('totalCount').textContent = (d.total_count || 0).toLocaleString();
+
+  const sb = d.sentiment_breakdown || {};
+  const pos = sb.positive || 0, neu = sb.neutral || 0, neg = sb.negative || 0;
+  document.getElementById('posVal').textContent = pos;
+  document.getElementById('neuVal').textContent = neu;
+  document.getElementById('negVal').textContent = neg;
+
+  if (sentimentChart) sentimentChart.destroy();
+  sentimentChart = new Chart(document.getElementById('sentimentCanvas'), {
+    type: 'doughnut',
+    data: {
+      labels: ['ポジティブ', 'ニュートラル', 'ネガティブ'],
+      datasets: [{ data: [pos, neu, neg], backgroundColor: ['#059669','#94a3b8','#dc2626'], borderWidth: 0 }]
+    },
+    options: { cutout: '70%', plugins: { legend: { display: false } }, animation: { animateRotate: true } }
+  });
+
+  const themes = d.main_themes || [];
+  document.getElementById('mainThemes').innerHTML = themes.map(t =>
+    `<span class="badge me-1 mb-1" style="background:#dbeafe;color:#1e3a8a;font-size:.78rem;font-weight:600">${escHtml(t)}</span>`
+  ).join('');
+
+  const cats = d.top_categories || [];
+  if (categoryChart) categoryChart.destroy();
+  categoryChart = new Chart(document.getElementById('categoryCanvas'), {
+    type: 'bar',
+    data: {
+      labels: cats.map(c => c.name),
+      datasets: [{
+        data: cats.map(c => c.count),
+        backgroundColor: '#3b82f6',
+        borderRadius: 4
+      }]
+    },
+    options: {
+      indexAxis: 'y', plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false } }, y: { grid: { display: false } } }
+    }
+  });
+}
+
+function renderClusters(clusters) {
+  const colors = ['#2563eb','#7c3aed','#059669','#d97706','#dc2626'];
+  document.getElementById('clusterList').innerHTML = (clusters || []).map((c, i) => `
+    <div class="cluster-card" style="border-left-color:${colors[i%colors.length]}">
+      <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+        <div>
+          <div class="fw-bold mb-1">${escHtml(c.cluster_name)}</div>
+          <div class="text-muted" style="font-size:.84rem">${escHtml(c.description)}</div>
+          ${(c.representative_voices||[]).map(v => `<div class="mt-2" style="font-size:.8rem;color:#475569;border-left:3px solid #e2e8f0;padding-left:8px">"${escHtml(v)}"</div>`).join('')}
+        </div>
+        <div style="flex-shrink:0;text-align:right">
+          <div style="font-size:.7rem;color:var(--muted);margin-bottom:3px">影響度</div>
+          <div class="score-dots mb-2">${dots(c.impact_score)}</div>
+          <div style="font-size:.7rem;color:var(--muted);margin-bottom:3px">頻度</div>
+          <div class="score-dots mb-2">${dots(c.frequency_score)}</div>
+          <div class="badge" style="background:#f1f5f9;color:#64748b">${c.issue_count || 0}件</div>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderPriorityMatrix(items) {
+  ['quad1','quad2','quad3','quad4'].forEach(id => document.getElementById(id).innerHTML = '');
+  (items || []).forEach(item => {
+    const imp = item.importance || 3, urg = item.urgency || 3;
+    let quad;
+    if (imp >= 3 && urg >= 3) quad = 'quad1';
+    else if (imp >= 3 && urg < 3) quad = 'quad2';
+    else if (imp < 3 && urg >= 3) quad = 'quad3';
+    else quad = 'quad4';
+    const el = document.getElementById(quad);
+    el.innerHTML += `<div class="q-item">${escHtml(item.issue)}<span class="text-muted ms-1" style="font-size:.7rem">(影響:${item.affected_count||'?'}件)</span></div>`;
+  });
+}
+
+function renderRootCause(items) {
+  const acc = document.getElementById('whyAccordion');
+  acc.innerHTML = (items || []).map((item, i) => `
+    <div class="accordion-item border mb-2 rounded" style="overflow:hidden">
+      <h2 class="accordion-header">
+        <button class="accordion-button ${i>0?'collapsed':''}" type="button" data-bs-toggle="collapse" data-bs-target="#why${i}">
+          <span class="badge me-2" style="background:${catColor(item.category)};color:#fff;font-size:.7rem">${escHtml(item.category||'')}</span>
+          ${escHtml(item.issue)}
+        </button>
+      </h2>
+      <div id="why${i}" class="accordion-collapse collapse ${i===0?'show':''}">
+        <div class="accordion-body">
+          <div class="why-tree">
+            <div class="why-row"><span class="why-badge w1">なぜ1</span><span style="font-size:.85rem">${escHtml(item.why_1||'')}</span></div>
+            <div class="why-row"><span class="why-badge w2">なぜ2</span><span style="font-size:.85rem">${escHtml(item.why_2||'')}</span></div>
+            <div class="why-row"><span class="why-badge w3">なぜ3</span><span style="font-size:.85rem">${escHtml(item.why_3||'')}</span></div>
+            <div class="why-row"><span class="why-badge root">根本原因</span><span style="font-size:.85rem;font-weight:600">${escHtml(item.root_cause||'')}</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderActions(actions) {
+  const impactOrder = { '高': 0, '中': 1, '低': 2 };
+  const sorted = [...(actions||[])].sort((a,b) => (impactOrder[a.impact]||1) - (impactOrder[b.impact]||1));
+
+  // Impact/Effort scatter
+  const ieData = sorted.map((a, i) => ({
+    x: effortNum(a.effort), y: impactNum(a.impact),
+    label: `(${i+1})`, action: a.action
+  }));
+
+  if (ieChart) ieChart.destroy();
+  ieChart = new Chart(document.getElementById('impactEffortCanvas'), {
+    type: 'scatter',
+    data: {
+      datasets: [{
+        data: ieData,
+        backgroundColor: ieData.map(d => d.y >= 3 ? '#2563eb' : (d.y === 2 ? '#f59e0b' : '#94a3b8')),
+        pointRadius: 14, pointHoverRadius: 16
+      }]
+    },
+    options: {
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ctx.raw.action } }
+      },
+      scales: {
+        x: { min: 0.5, max: 3.5, title: { display: true, text: '←← Effort（手間）低　高 →→' },
+             ticks: { callback: v => ['','低','中','高'][v]||'' } },
+        y: { min: 0.5, max: 3.5, title: { display: true, text: '↑ Impact（効果）高' },
+             ticks: { callback: v => ['','低','中','高'][v]||'' } }
+      }
+    }
+  });
+
+  // Action table
+  let html = '';
+  sorted.forEach((a, i) => {
+    html += `
+    <div class="mb-3 p-3 rounded" style="border:1px solid var(--border);font-size:.82rem">
+      <div class="d-flex align-items-start gap-2 mb-1">
+        <span class="badge rounded-circle" style="background:#1a2f5e;color:#fff;width:20px;height:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:.7rem">${i+1}</span>
+        <span class="fw-bold">${escHtml(a.action)}</span>
+        <span class="impact-effort-tag ms-auto ${impactTag(a.impact)}">Impact:${a.impact}</span>
+        <span class="impact-effort-tag ${effortTagClass(a.effort)}">Effort:${a.effort}</span>
+        <span class="impact-effort-tag ${timelineTag(a.timeline)}">${escHtml(a.timeline||'')}</span>
+      </div>
+      <div class="text-muted mb-1">${escHtml(a.description||'')}</div>
+      <div class="d-flex gap-3 flex-wrap" style="font-size:.75rem;color:#475569">
+        <span><b>期待効果:</b> ${escHtml(a.expected_effect||'')}</span>
+        <span><b>担当:</b> ${escHtml(a.owner||'')}</span>
+        <span><b>KPI:</b> ${escHtml(a.kpi||'')}</span>
+      </div>
+    </div>`;
+  });
+  document.getElementById('actionTable').innerHTML = html;
+}
+
+function renderRoadmap(rm) {
+  const render = (id, items) => {
+    document.getElementById(id).innerHTML = (items||[]).map(item =>
+      `<div class="roadmap-item"><i class="bi bi-arrow-right-circle text-muted"></i>${escHtml(item)}</div>`
+    ).join('');
+  };
+  render('roadmapNow', rm.immediate);
+  render('roadmapShort', rm.short_term);
+  render('roadmapMid', rm.medium_term);
+  render('roadmapLong', rm.long_term);
+}
+
+// ── Helpers ──
+function escHtml(str) {
+  return String(str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function dots(n) {
+  n = Math.min(5, Math.max(0, parseInt(n)||0));
+  return Array.from({length:5}, (_,i) => `<span ${i<n?'class="filled"':''}></span>`).join('');
+}
+function catColor(cat) {
+  const map = {'プロセス':'#2563eb','人材':'#7c3aed','システム':'#0ea5e9','組織':'#059669','外部環境':'#d97706'};
+  return map[cat] || '#64748b';
+}
+function effortNum(e) { return {高:3,中:2,低:1}[e]||2; }
+function impactNum(e) { return {高:3,中:2,低:1}[e]||2; }
+function impactTag(v) { return {高:'tag-high',中:'tag-mid',低:'tag-low'}[v]||''; }
+function effortTagClass(v) { return {高:'tag-high',中:'tag-mid',低:'tag-low'}[v]||''; }
+function timelineTag(v) {
+  if (!v) return '';
+  if (v.includes('即時')) return 'tag-now';
+  if (v.includes('短期')) return 'tag-short';
+  if (v.includes('中期')) return 'tag-mid-t';
+  return 'tag-long';
+}
+</script>
+</body>
+</html>

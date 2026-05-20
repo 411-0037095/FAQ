@@ -1,0 +1,35 @@
+{
+  "id": "churn-analysis",
+  "name": "チャーン分析",
+  "nameEn": "Churn Analysis",
+  "description": "解約・離脱の予兆シグナルと真因を特定し、チャーン防止の優先施策を導出",
+  "icon": "alert-triangle",
+  "color": "#DC2626",
+  "promptVersion": "v1.0",
+  "categories": [
+    { "id": "churn_signal", "name": "チャーン予兆シグナル", "description": "解約を示唆する発言・行動パターン" },
+    { "id": "churn_reason", "name": "解約真因", "description": "解約・解約検討の根本原因" },
+    { "id": "value_gap", "name": "価値ギャップ", "description": "期待値と実際の体験のズレ" },
+    { "id": "switch_trigger", "name": "スイッチトリガー", "description": "競合への切り替えを促す要因" },
+    { "id": "retention_lever", "name": "リテンションレバー", "description": "継続利用を促す要因・引き止め施策" }
+  ],
+  "outputSchema": {
+    "insights": [
+      {
+        "framework": "churn-analysis",
+        "category": "string",
+        "title": "string",
+        "body": "string",
+        "riskLevel": "string (high|medium|low)",
+        "sentenceIds": ["string"],
+        "counterSentenceIds": ["string"],
+        "soWhat": "string",
+        "nowWhatShort": "string",
+        "nowWhatMedium": "string",
+        "nowWhatHypothesis": "string"
+      }
+    ]
+  },
+  "systemPrompt": "あなたはSaaSチャーン分析の専門家です。顧客発言からチャーンリスクを特定し、早期警戒シグナル・真因・リテンション施策を導出します。riskLevelは発言の緊急度・深刻度で判定してください。",
+  "userPromptTemplate": "以下の顧客発言データをチャーン分析フレームワークで分析し、JSON形式で返してください。\n\n【分析対象データ】\n{sentences}\n\n【出力要件】\n- 各カテゴリに2〜4件のInsight\n- riskLevelで緊急度を明示（high=即対応/medium=1ヶ月以内/low=中長期）\n- retention_leverは実行可能な具体的施策を提示\n- 日本語で出力\n\n【業界・サービス文脈】\n{context}\n\nJSON配列のみを返してください。"
+}

@@ -1,0 +1,39 @@
+{
+  "id": "pain-gain",
+  "name": "ペイン-ゲイン分析",
+  "nameEn": "Pain-Gain Analysis",
+  "description": "顧客のペイン（種類×強度×頻度）とゲイン（種類×重要度）を定量化し、優先課題と機会を特定",
+  "icon": "scale",
+  "color": "#F59E0B",
+  "promptVersion": "v1.0",
+  "categories": [
+    { "id": "functional_pain", "name": "機能的ペイン", "description": "製品・サービスの機能不足による不満" },
+    { "id": "process_pain", "name": "プロセスペイン", "description": "業務フロー・手続きの煩雑さ" },
+    { "id": "emotional_pain", "name": "感情的ペイン", "description": "不安・ストレス・失望感" },
+    { "id": "financial_pain", "name": "コスト・リスクペイン", "description": "価格・コスト・リスクへの懸念" },
+    { "id": "functional_gain", "name": "機能的ゲイン", "description": "実現したい機能・効果" },
+    { "id": "emotional_gain", "name": "感情的ゲイン", "description": "得たい感情・充実感" },
+    { "id": "social_gain", "name": "社会的ゲイン", "description": "評判・地位・承認欲求" },
+    { "id": "financial_gain", "name": "経済的ゲイン", "description": "コスト削減・ROI向上" }
+  ],
+  "outputSchema": {
+    "insights": [
+      {
+        "framework": "pain-gain",
+        "category": "string",
+        "title": "string",
+        "body": "string",
+        "intensity": "number (1〜5、ペインの強度またはゲインの重要度)",
+        "frequency": "number (1〜5、頻度・発生率)",
+        "sentenceIds": ["string"],
+        "counterSentenceIds": ["string"],
+        "soWhat": "string",
+        "nowWhatShort": "string",
+        "nowWhatMedium": "string",
+        "nowWhatHypothesis": "string"
+      }
+    ]
+  },
+  "systemPrompt": "あなたはペイン-ゲイン分析の専門家です。顧客発言からペイン（課題・不満）とゲイン（希望・欲求）を抽出し、強度（1〜5）と頻度（1〜5）で定量化します。強度×頻度のマトリクスで優先順位付けができる形式で出力してください。",
+  "userPromptTemplate": "以下の顧客発言データをペイン-ゲイン分析フレームワークで分析し、JSON形式で返してください。\n\n【分析対象データ】\n{sentences}\n\n【出力要件】\n- ペイン4種×ゲイン4種の各カテゴリから2〜4件のInsight\n- intensity（強度/重要度）とfrequency（頻度）を1〜5で付与\n- 発言件数が多いほど高得点を傾向として付与（ただし件数だけでなく感情の強さも考慮）\n- 日本語で出力\n\n【業界・サービス文脈】\n{context}\n\nJSON配列のみを返してください。"
+}

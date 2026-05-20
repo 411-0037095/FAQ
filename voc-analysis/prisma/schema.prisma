@@ -1,0 +1,325 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String?
+  role      String   @default("editor")
+  createdAt DateTime @default(now())
+
+  projects       Project[]
+  projectMembers ProjectMember[]
+  pinnedQuotes   PinnedQuote[]
+  auditLogs      AuditLog[]
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  ownerId     String
+  tagsJson    String   @default("[]")
+  industry    String?
+  serviceDesc String?
+  hypothesis  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner        User            @relation(fields: [ownerId], references: [id])
+  members      ProjectMember[]
+  datasets     Dataset[]
+  analysisRuns AnalysisRun[]
+  pinnedQuotes PinnedQuote[]
+  auditLogs    AuditLog[]
+  sharedUrls   SharedUrl[]
+  journeyMaps  JourneyMap[]
+  personas     Persona[]
+  categories   Category[]
+}
+
+model ProjectMember {
+  projectId String
+  userId    String
+  role      String @default("viewer")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+}
+
+model Dataset {
+  id               String   @id @default(cuid())
+  projectId        String
+  fileName         String
+  originalFileName String
+  sheetName        String?
+  rowCount         Int      @default(0)
+  columnMappingJson String?
+  profileDataJson   String?
+  uploadedAt       DateTime @default(now())
+
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  responses     Response[]
+  cooccurrences Cooccurrence[]
+}
+
+model Response {
+  id              String   @id @default(cuid())
+  datasetId       String
+  respondentId    String?
+  attributesJson  String?
+  freeText        String?
+  score           Float?
+  isExcluded      Boolean  @default(false)
+  exclusionReason String?
+  createdAt       DateTime @default(now())
+
+  dataset   Dataset    @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  sentences Sentence[]
+}
+
+model Sentence {
+  id             String  @id @default(cuid())
+  responseId     String
+  text           String
+  order          Int
+  sentiment      String? // positive / negative / neutral
+  sentimentScore Float?  // -1.0 ~ 1.0
+
+  response          Response           @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  insightEvidences  InsightEvidence[]
+  clusterMembers    ClusterMember[]
+  pinnedQuotes      PinnedQuote[]
+  tokens            Token[]
+  journeyMappings   JourneyMapping[]
+  categoryAssignments CategoryAssignment[]
+}
+
+// 形態素解析トークン
+model Token {
+  id         String @id @default(cuid())
+  sentenceId String
+  surface    String // 表層形
+  lemma      String // 基本形
+  pos        String // 品詞
+  position   Int    // 文中位置
+
+  sentence Sentence @relation(fields: [sentenceId], references: [id], onDelete: Cascade)
+
+  @@index([sentenceId])
+  @@index([lemma])
+}
+
+// 共起ペア（データセット単位で集計）
+model Cooccurrence {
+  id        String @id @default(cuid())
+  datasetId String
+  wordA     String
+  wordB     String
+  count     Int
+  jaccard   Float
+
+  dataset Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@unique([datasetId, wordA, wordB])
+  @@index([datasetId])
+}
+
+// 自動分類カテゴリ
+model Category {
+  id          String  @id @default(cuid())
+  projectId   String
+  name        String
+  parentId    String?
+  description String?
+  keywordsJson String  @default("[]")
+
+  project     Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent      Category?            @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    Category[]           @relation("CategoryHierarchy")
+  assignments CategoryAssignment[]
+}
+
+model CategoryAssignment {
+  id         String  @id @default(cuid())
+  sentenceId String
+  categoryId String
+  confidence Float   @default(1.0)
+
+  sentence Sentence @relation(fields: [sentenceId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([sentenceId, categoryId])
+}
+
+// カスタマージャーニーマップ
+model JourneyMap {
+  id        String   @id @default(cuid())
+  projectId String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  phases  JourneyPhase[]
+}
+
+model JourneyPhase {
+  id           String  @id @default(cuid())
+  journeyMapId String
+  name         String
+  order        Int
+  description  String?
+  emoji        String?
+
+  journeyMap JourneyMap       @relation(fields: [journeyMapId], references: [id], onDelete: Cascade)
+  mappings   JourneyMapping[]
+}
+
+model JourneyMapping {
+  id             String  @id @default(cuid())
+  journeyPhaseId String
+  sentenceId     String
+  isManual       Boolean @default(false)
+  confidence     Float   @default(1.0)
+
+  journeyPhase JourneyPhase @relation(fields: [journeyPhaseId], references: [id], onDelete: Cascade)
+  sentence     Sentence     @relation(fields: [sentenceId], references: [id], onDelete: Cascade)
+
+  @@unique([journeyPhaseId, sentenceId])
+}
+
+// ペルソナ
+model Persona {
+  id             String   @id @default(cuid())
+  projectId      String
+  name           String
+  attributesJson String   @default("{}")
+  description    String?
+  createdAt      DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model AnalysisRun {
+  id              String   @id @default(cuid())
+  projectId       String
+  datasetIdsJson  String   @default("[]")
+  frameworksJson  String   @default("[]")
+  segmentAxesJson String   @default("[]")
+  modelVersion    String
+  promptVersion   String
+  inputHash       String
+  status          String   @default("pending")
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+  completedAt     DateTime?
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  insights Insight[]
+  clusters Cluster[]
+}
+
+model Insight {
+  id                String   @id @default(cuid())
+  analysisRunId     String
+  framework         String
+  category          String
+  title             String
+  body              String
+  mentionCount      Int      @default(0)
+  totalCount        Int      @default(0)
+  confidence        String   @default("medium")
+  confidenceReason  String?
+  soWhat            String?
+  nowWhatShort      String?
+  nowWhatMedium     String?
+  nowWhatHypothesis String?
+  editedBody        String?
+  editHistoryJson   String?
+  createdAt         DateTime @default(now())
+
+  analysisRun AnalysisRun       @relation(fields: [analysisRunId], references: [id], onDelete: Cascade)
+  evidences   InsightEvidence[]
+}
+
+model InsightEvidence {
+  id                String  @id @default(cuid())
+  insightId         String
+  sentenceId        String
+  isCounterEvidence Boolean @default(false)
+
+  insight  Insight  @relation(fields: [insightId], references: [id], onDelete: Cascade)
+  sentence Sentence @relation(fields: [sentenceId], references: [id], onDelete: Cascade)
+}
+
+model Cluster {
+  id              String  @id @default(cuid())
+  analysisRunId   String
+  parentClusterId String?
+  title           String
+  summary         String?
+  mentionCount    Int     @default(0)
+
+  analysisRun AnalysisRun     @relation(fields: [analysisRunId], references: [id], onDelete: Cascade)
+  parent      Cluster?        @relation("ClusterHierarchy", fields: [parentClusterId], references: [id])
+  children    Cluster[]       @relation("ClusterHierarchy")
+  members     ClusterMember[]
+}
+
+model ClusterMember {
+  clusterId  String
+  sentenceId String
+
+  cluster  Cluster  @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  sentence Sentence @relation(fields: [sentenceId], references: [id], onDelete: Cascade)
+
+  @@id([clusterId, sentenceId])
+}
+
+model PinnedQuote {
+  id         String   @id @default(cuid())
+  projectId  String
+  sentenceId String
+  addedBy    String
+  note       String?
+  createdAt  DateTime @default(now())
+
+  project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sentence Sentence @relation(fields: [sentenceId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [addedBy], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String
+  projectId   String?
+  action      String
+  target      String?
+  payloadJson String?
+  createdAt   DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id])
+  project Project? @relation(fields: [projectId], references: [id])
+}
+
+model SharedUrl {
+  id           String    @id @default(cuid())
+  projectId    String
+  token        String    @unique @default(cuid())
+  password     String?
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+  accessLogJson String?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}

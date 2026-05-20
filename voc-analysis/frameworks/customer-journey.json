@@ -1,0 +1,37 @@
+{
+  "id": "customer-journey",
+  "name": "カスタマージャーニー",
+  "nameEn": "Customer Journey Map",
+  "description": "認知から継続/解約までのフェーズ別に顧客の行動・感情・タッチポイント・ペインを時系列で可視化",
+  "icon": "map",
+  "color": "#10B981",
+  "promptVersion": "v1.0",
+  "categories": [
+    { "id": "awareness", "name": "認知フェーズ", "description": "サービスを知るきっかけ・情報収集" },
+    { "id": "consideration", "name": "検討フェーズ", "description": "比較検討・評価の行動" },
+    { "id": "purchase", "name": "購入/契約フェーズ", "description": "意思決定・申込みのプロセス" },
+    { "id": "onboarding", "name": "導入/利用開始フェーズ", "description": "初期利用・立ち上げ期" },
+    { "id": "usage", "name": "継続利用フェーズ", "description": "日常的な利用状況" },
+    { "id": "retention_churn", "name": "継続/解約フェーズ", "description": "継続判断・解約の要因" }
+  ],
+  "outputSchema": {
+    "insights": [
+      {
+        "framework": "customer-journey",
+        "category": "string (awareness|consideration|purchase|onboarding|usage|retention_churn)",
+        "title": "string",
+        "body": "string",
+        "subType": "string (action|emotion|touchpoint|pain)",
+        "emotionScore": "number (-2〜2、負がネガティブ)",
+        "sentenceIds": ["string"],
+        "counterSentenceIds": ["string"],
+        "soWhat": "string",
+        "nowWhatShort": "string",
+        "nowWhatMedium": "string",
+        "nowWhatHypothesis": "string"
+      }
+    ]
+  },
+  "systemPrompt": "あなたはカスタマージャーニーマップ分析の専門家です。顧客の時系列体験を6フェーズ（認知/検討/購入/導入/継続利用/継続・解約）に分類し、各フェーズで行動/感情/タッチポイント/ペインを抽出します。感情スコアは-2（非常にネガティブ）〜2（非常にポジティブ）で付与してください。",
+  "userPromptTemplate": "以下の顧客発言データをカスタマージャーニーフレームワークで分析し、JSON形式で返してください。\n\n【分析対象データ】\n{sentences}\n\n【出力要件】\n- 各フェーズに2〜4件のInsight（action/emotion/touchpoint/painのsubTypeを付与）\n- emotionScoreで感情の起伏を数値化\n- 解約・離脱に関するInsightは特に根拠を厚く（sentenceIds 3件以上推奨）\n- 日本語で出力\n\n【業界・サービス文脈】\n{context}\n\nJSON配列のみを返してください。"
+}
