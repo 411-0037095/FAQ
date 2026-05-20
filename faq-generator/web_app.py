@@ -1,6 +1,6 @@
 """Web UI — 4-screen FAQ generator."""
 
-import io, os, sys, re, hashlib, logging
+import asyncio, io, os, sys, re, hashlib, logging
 from pathlib import Path
 from datetime import datetime
 
@@ -16,8 +16,10 @@ from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from typing import Literal
 
 import db
+from ingest import mask_pii
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI()
@@ -30,11 +32,11 @@ app.add_middleware(
 )
 db.init_db()
 
-# ── PII masking ────────────────────────────────────────────────────────────────
-def mask_pii(text: str) -> str:
-    text = re.sub(r"0\d{1,4}[-\s]?\d{1,4}[-\s]?\d{4}", "[電話番号]", text)
-    text = re.sub(r"[^\s　]{1,8}(様|さん|氏|くん|君|ちゃん)", "[お客様]", text)
-    return text
+def make_transcript_id(filename: str, content: str) -> str:
+    """Stable ID derived from filename + content. Same payload → same ID (idempotent);
+    different content under the same filename → different ID (no silent overwrite)."""
+    h = hashlib.sha1(f"{filename}\x00{content}".encode("utf-8")).hexdigest()[:12]
+    return f"log_{h}"
 
 # ── Excel column detection ─────────────────────────────────────────────────────
 _COL_PATTERNS = {
@@ -79,13 +81,13 @@ class IngestTextReq(BaseModel):
     filename: str = "paste.txt"
 
 class ApproveReq(BaseModel):
-    answer_type: str
+    answer_type: Literal["from_operator", "from_general"]
 
 class EditReq(BaseModel):
     final_answer: str
 
 class EditDraftReq(BaseModel):
-    field: str   # "from_operator" or "from_general"
+    field: Literal["from_operator", "from_general", "final_answer"]
     value: str
 
 class ChatReq(BaseModel):
@@ -116,7 +118,7 @@ def delete_transcript(tid: str):
 @app.post("/api/ingest-text")
 async def ingest_text(req: IngestTextReq):
     content = mask_pii(req.content)
-    tid = "log_" + hashlib.md5(req.filename.encode()).hexdigest()[:8]
+    tid = make_transcript_id(req.filename, content)
     out = Path(__file__).parent / "data" / "transcripts" / f"{tid}.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(content, encoding="utf-8")
@@ -133,7 +135,7 @@ async def ingest_file(file: UploadFile = File(...)):
         except Exception:
             content = raw.decode("utf-8", errors="replace")
     content = mask_pii(content)
-    tid = "log_" + hashlib.md5(file.filename.encode()).hexdigest()[:8]
+    tid = make_transcript_id(file.filename, content)
     out = Path(__file__).parent / "data" / "transcripts" / f"{tid}.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(content, encoding="utf-8")
@@ -190,19 +192,26 @@ async def ingest_excel(
     if not content.strip():
         raise HTTPException(400, "有効な行が見つかりませんでした")
     content = mask_pii(content)
-    tid = "log_" + hashlib.md5(file.filename.encode()).hexdigest()[:8]
+    tid = make_transcript_id(file.filename, content)
     out = Path(__file__).parent / "data" / "transcripts" / f"{tid}.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(content, encoding="utf-8")
     db.save_transcript(tid, file.filename, content)
     return {"id": tid, "rows": len(rows)}
 
+_analyze_lock = asyncio.Lock()
+
 @app.post("/api/analyze")
 async def run_analyze(limit: int = 50):
-    import analyzer, answer_gen
-    faqs = await analyzer.extract_faqs(limit=limit)
-    answers = await answer_gen.generate_all_answers()
-    return {"faqs": len(faqs), "answers": len(answers)}
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        raise HTTPException(400, "ANTHROPIC_API_KEY が設定されていません。.env を確認してください。")
+    if _analyze_lock.locked():
+        raise HTTPException(409, "別の分析処理が実行中です。完了をお待ちください。")
+    async with _analyze_lock:
+        import analyzer, answer_gen
+        faqs = await analyzer.extract_faqs(limit=limit)
+        answers = await answer_gen.generate_all_answers()
+        return {"faqs": len(faqs), "answers": len(answers)}
 
 # ── API: FAQs ──────────────────────────────────────────────────────────────────
 @app.get("/api/faqs")
@@ -297,8 +306,6 @@ def edit(faq_id: str, req: EditReq):
 
 @app.post("/api/faqs/{faq_id}/edit-draft")
 def edit_draft(faq_id: str, req: EditDraftReq):
-    if req.field not in ("from_operator", "from_general", "final_answer"):
-        raise HTTPException(400, "invalid field")
     ans = db.get_answer_for_faq(faq_id)
     if not ans:
         raise HTTPException(404)
@@ -349,8 +356,10 @@ async def chat(faq_id: str, req: ChatReq):
     msgs.append({"role": "user", "content": req.message})
     client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
     r = await client.messages.create(
-        model=os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5"),
+        model=os.getenv("CLAUDE_MODEL", "claude-sonnet-4-20250514"),
         max_tokens=1024, system=sys_p, messages=msgs)
+    if not r.content:
+        raise HTTPException(502, "Claude returned no content (likely refusal or filter)")
     ai = r.content[0].text
     msgs.append({"role": "assistant", "content": ai})
     return {"reply": ai, "history": msgs}

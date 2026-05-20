@@ -59,6 +59,8 @@ async def _call_claude(client: anthropic.AsyncAnthropic, prompt: str, max_retrie
                 system=_SYSTEM_ANSWER,
                 messages=[{"role": "user", "content": prompt}],
             )
+            if not response.content:
+                raise RuntimeError("Claude returned no content (likely refusal or filter)")
             return response.content[0].text
         except anthropic.RateLimitError:
             wait = 2 ** attempt
@@ -77,8 +79,11 @@ def _extract_operator_examples(faq: dict, transcripts: list[dict]) -> str:
     question = faq.get("question", "")
     keywords = [w for w in _re.split(r'[\s　、。？！・/　]', question) if len(w) >= 2]
 
-    # Prefer source transcripts; fall back to all transcripts so source_ids errors don't hide data
-    candidates = [t for t in transcripts if t["id"] in source_ids] or transcripts
+    # Use only transcripts referenced by source_ids. Falling back to all transcripts
+    # leaks unrelated conversations into the prompt and contaminates the answer.
+    candidates = [t for t in transcripts if t["id"] in source_ids]
+    if not candidates:
+        return "（このFAQに紐づく実績データなし）"
 
     matched_blocks: list[str] = []
     for t in candidates:

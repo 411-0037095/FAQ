@@ -50,6 +50,8 @@ async def _call_claude_with_backoff(client: anthropic.AsyncAnthropic, prompt: st
                 system=_SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": prompt}],
             )
+            if not response.content:
+                raise RuntimeError("Claude returned no content (likely refusal or filter)")
             return response.content[0].text
         except anthropic.RateLimitError:
             wait = 2 ** attempt
